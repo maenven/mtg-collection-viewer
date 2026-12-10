@@ -123,6 +123,16 @@
             <option value="C">Colorless</option>
             <option value="M">Multicolor</option>
           </select>
+          <select id="cmc-filter">
+            <option value="">All Mana Values</option>
+            <option value="0">Mana Value 0</option>
+            <option value="1">Mana Value 1</option>
+            <option value="2">Mana Value 2</option>
+            <option value="3">Mana Value 3</option>
+            <option value="4">Mana Value 4</option>
+            <option value="5">Mana Value 5</option>
+            <option value="6">Mana Value 6+</option>
+          </select>
           <select id="keyword-filter">
             <option value="">All Keywords</option>
           </select>
@@ -163,8 +173,25 @@
     <div id="step2" class="trade-step hidden">
       <div class="trade-input">
         <h2>Cards You'll Receive</h2>
-        <p>Enter cards (format: 1 Card Name or 1 Card Name [SET] *F for foil)</p>
-        <textarea id="receive-list" placeholder="1 Sol Ring&#10;1 Mana Crypt [2XM] *F&#10;1 Force of Will [ALL]&#10;..." class="deck-list-input"></textarea>
+        <div class="trade-with hidden" id="trade-with-wrap">
+          <label for="trade-with">Trading with</label>
+          <select id="trade-with">
+            <option value="">Someone not on this site (type the cards)</option>
+          </select>
+        </div>
+        <div id="receive-typed">
+          <p>Enter cards (format: 1 Card Name or 1 Card Name [SET] *F for foil)</p>
+          <textarea id="receive-list" placeholder="1 Sol Ring&#10;1 Mana Crypt [2XM] *F&#10;1 Force of Will [ALL]&#10;..." class="deck-list-input"></textarea>
+        </div>
+        <div id="receive-owner" class="hidden">
+          <p>Pick the cards you're getting from their collection. They'll move to your collection when you complete the trade.</p>
+          <div class="search-wrapper receive-search">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="receive-search" placeholder="Search their collection..." autocomplete="off">
+          </div>
+          <div class="trade-selection-info"><span>Selected: <strong id="receive-count">0</strong> cards</span></div>
+          <div id="receive-owner-cards" class="collection trade-collection"></div>
+        </div>
         <div class="trade-buttons">
           <button type="button" id="back-step2" class="trade-back-btn">← Back</button>
           <button type="button" id="next-step2" class="trade-next-btn">Next: Compare Trade →</button>
