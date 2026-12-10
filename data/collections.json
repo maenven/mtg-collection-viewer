@@ -1,5 +1,13 @@
 {
   "collections": [
-    { "owner": "Ian", "file": "data/Collection.csv" }
+    {
+      "owner": "Ian",
+      "file": "data/Collection.csv"
+    },
+    {
+      "owner": "Isaac",
+      "file": "data/collections/isaac.csv",
+      "updated": "2026-12-10T23:19:40.705Z"
+    }
   ]
 }
