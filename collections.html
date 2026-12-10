@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Upload Collection - MTG Collection Viewer</title>
+  <link rel="icon" href="images/favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="nav-menu">
+    <button type="button" class="menu-toggle" id="menu-toggle">☰</button>
+    <div class="menu-overlay" id="menu-overlay"></div>
+    <div class="menu-dropdown" id="menu-dropdown">
+      <div class="menu-header">MTG Collection</div>
+      <div class="menu-section">
+        <div class="menu-section-title">Views</div>
+        <a href="index.html" class="menu-item">⊞ Collection Explorer</a>
+        <a href="binder.html" class="menu-item">📖 Binder View</a>
+        <a href="carousel.html" class="menu-item">🎠 Carousel View</a>
+        <a href="timeline.html" class="menu-item">📅 Timeline View</a>
+      </div>
+      <div class="menu-section">
+        <div class="menu-section-title">Tools</div>
+        <a href="deck-checker.html" class="menu-item">🔍 Deck Checker</a>
+        <a href="trade-calculator.html" class="menu-item">⚖️ Trade Calculator</a>
+        <a href="trading-binder.html" class="menu-item">📖 Trading Binder</a>
+        <a href="wishlist.html" class="menu-item">💫 Wishlist</a>
+        <a href="collections.html" class="menu-item active">⬆️ Upload Collection</a>
+        <a href="trivia.html" class="menu-item">🎯 Collection Trivia</a>
+        <a href="guess-card.html" class="menu-item">🎴 Guess the Card</a>
+        <a href="game-tracker.html" class="menu-item">🎮 Game Tracker</a>
+      </div>
+      <div class="menu-section">
+        <div class="menu-section-title">Theme</div>
+        <select id="theme-select" class="menu-theme-select">
+          <option value="">Dark (Default)</option>
+          <option value="azorius">Azorius</option>
+          <option value="dimir">Dimir</option>
+          <option value="rakdos">Rakdos</option>
+          <option value="gruul">Gruul</option>
+          <option value="selesnya">Selesnya</option>
+          <option value="orzhov">Orzhov</option>
+          <option value="izzet">Izzet</option>
+          <option value="golgari">Golgari</option>
+          <option value="boros">Boros</option>
+          <option value="simic">Simic</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <header>
+    <h1>Upload Collection</h1>
+    <div class="stats">
+      <span>Owners: <strong id="owner-count">0</strong></span>
+      <span>Cards: <strong id="total-cards">0</strong></span>
+      <span>Value: <strong id="total-value">$0.00</strong></span>
+    </div>
+  </header>
+
+  <main class="collections-page">
+    <div id="publish-warning" class="collections-banner hidden">
+      ⚠️ No GitHub token is set in this browser, so uploads and trades are only saved on this device.
+      Add a token under <a href="#github-settings">GitHub publishing</a> to save them to the site for everyone.
+    </div>
+
+    <section class="collections-panel">
+      <h2>⬆️ Upload a ManaBox CSV</h2>
+      <p class="collections-help">In ManaBox, export your collection as a CSV file, then pick it here. Uploading for an owner who already exists replaces that owner's whole collection.</p>
+      <form id="upload-form" class="collections-form">
+        <label>Owner
+          <input type="text" id="upload-owner" list="owner-options" placeholder="e.g. Ian" autocomplete="off" required>
+          <datalist id="owner-options"></datalist>
+        </label>
+        <label>CSV file
+          <input type="file" id="upload-file" accept=".csv,text/csv" required>
+        </label>
+        <div id="upload-preview" class="collections-help"></div>
+        <button type="submit" id="upload-submit" class="trade-next-btn">Upload Collection</button>
+        <div id="upload-status" class="collections-status"></div>
+      </form>
+    </section>
+
+    <section class="collections-panel">
+      <h2>👤 Owners</h2>
+      <div id="owner-list" class="owner-list"><div class="loading">Loading collections...</div></div>
+    </section>
+
+    <section class="collections-panel" id="github-settings">
+      <h2>🔑 GitHub publishing</h2>
+      <p class="collections-help">The site is static, so changes are saved by committing to the repository. Each uploader needs a
+        <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained personal access token</a>
+        limited to this repository with <strong>Contents: Read and write</strong> permission. The token is kept only in this browser.
+        After a save, GitHub Pages takes a minute or two to redeploy; this browser shows the change right away.</p>
+      <form id="github-form" class="collections-form">
+        <label>Repository (owner/name)
+          <input type="text" id="gh-repo" placeholder="maenven/mtg-collection-viewer" autocomplete="off">
+        </label>
+        <label>Branch
+          <input type="text" id="gh-branch" placeholder="main" autocomplete="off">
+        </label>
+        <label>Token
+          <input type="password" id="gh-token" placeholder="github_pat_..." autocomplete="off">
+        </label>
+        <div class="collections-actions">
+          <button type="submit" class="trade-next-btn">Save</button>
+          <button type="button" id="gh-test" class="trade-back-btn">Test connection</button>
+          <button type="button" id="gh-forget" class="trade-back-btn">Forget token</button>
+        </div>
+        <div id="gh-status" class="collections-status"></div>
+      </form>
+    </section>
+  </main>
+
+  <script src="js/collections.js"></script>
+  <script src="js/shared.js"></script>
+  <script src="js/collections-page.js"></script>
+</body>
+</html>

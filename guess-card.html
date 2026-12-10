@@ -55,6 +55,7 @@
         <a href="trade-calculator.html" class="menu-item">⚖️ Trade Calculator</a>
         <a href="trading-binder.html" class="menu-item">📖 Trading Binder</a>
         <a href="wishlist.html" class="menu-item">💫 Wishlist</a>
+        <a href="collections.html" class="menu-item">⬆️ Upload Collection</a>
         <a href="trivia.html" class="menu-item">🎯 Collection Trivia</a>
         <a href="guess-card.html" class="menu-item active">🎴 Guess the Card</a>
       </div>
@@ -102,6 +103,8 @@
     </div>
   </div>
 
+  <script src="js/collections.js"></script>
+
   <script>
     // Menu & Theme
     document.getElementById('menu-toggle').addEventListener('click', () => {
@@ -130,17 +133,7 @@
     let round = 1;
 
     async function loadCollection() {
-      const response = await fetch('data/Collection.csv');
-      const text = await response.text();
-      const lines = text.split('\n').slice(1);
-      collection = lines.filter(l => l.trim()).map(line => {
-        const parts = line.match(/(".*?"|[^,]+)/g)?.map(p => p.replace(/^"|"$/g, '').trim()) || [];
-        return {
-          name: parts[0], setCode: parts[1], setName: parts[2], collectorNumber: parts[3],
-          foil: parts[4]?.toLowerCase() || 'normal', rarity: parts[5]?.toLowerCase() || 'common',
-          quantity: parseInt(parts[6]) || 1, scryfallId: parts[8], price: parseFloat(parts[9]) || 0
-        };
-      });
+      collection = await loadAllCollectionCards();
       // Load cached data for hints
       const db = await openDB();
       for (const card of collection) {

@@ -1,5 +1,6 @@
 // Trade Calculator
-let selectedCards = new Map(); // scryfallId -> card
+let selectedCards = new Map(); // card.uid -> card
+let giveQty = new Map(); // card.uid -> how many copies are traded away
 let receivingCards = []; // { name, set, foil, price, scryfallId, imageUrl, versions }
 let imageObserver;
 const CARDS_PER_PAGE = 30;
@@ -28,9 +29,14 @@ function getScryPrice(card) {
   return parseFloat(p.usd) || 0;
 }
 
+function getGiveQty(uid) {
+  const card = selectedCards.get(uid);
+  return Math.min(giveQty.get(uid) ?? card?.quantity ?? 1, card?.quantity ?? 1);
+}
+
 function updateSelectionInfo() {
   let total = 0;
-  selectedCards.forEach(card => { total += getScryPrice(card) * card.quantity; });
+  selectedCards.forEach((card, uid) => { total += getScryPrice(card) * getGiveQty(uid); });
   document.getElementById('selected-count').textContent = selectedCards.size;
   document.getElementById('selected-value').textContent = `$${total.toFixed(2)}`;
 }
@@ -46,11 +52,11 @@ function renderCollection(append = false) {
   
   const cardsToShow = filteredCollection.slice(displayedCards, displayedCards + CARDS_PER_PAGE);
   const html = cardsToShow.map(card => {
-    const isSelected = selectedCards.has(card.scryfallId);
+    const isSelected = selectedCards.has(card.uid);
     const price = getScryPrice(card);
     return `
     <div class="card ${card.foil !== 'normal' ? card.foil : ''} ${isSelected ? 'selected' : ''}" 
-         data-scryfall-id="${card.scryfallId}" data-selectable="true">
+         data-scryfall-id="${card.scryfallId}" data-uid="${escapeAttr(card.uid)}" data-selectable="true">
       <div class="card-image-wrapper">
         <div class="card-image-inner">
           <img alt="${card.name}" class="card-image">
@@ -66,6 +72,8 @@ function renderCollection(append = false) {
       <div class="card-details">
         <span class="badge rarity-${card.rarity}">${card.rarity}</span>
         ${card.foil !== 'normal' ? `<span class="badge foil-${card.foil}">${card.foil}</span>` : ''}
+        ${card.quantity > 1 ? `<span class="badge qty-badge">x${card.quantity}</span>` : ''}
+        ${hasMultipleOwners() ? `<span class="badge owner-badge">👤 ${escapeHtml(card.owner)}</span>` : ''}
       </div>
     </div>`;
   }).join('');
@@ -90,10 +98,11 @@ function renderCollection(append = false) {
   container.querySelectorAll('.card[data-selectable]').forEach(card => {
     card.onclick = (e) => {
       e.preventDefault();
-      const id = card.dataset.scryfallId;
-      const cardData = collection.find(c => c.scryfallId === id);
+      const id = card.dataset.uid;
+      const cardData = collection.find(c => c.uid === id);
       if (selectedCards.has(id)) {
         selectedCards.delete(id);
+        giveQty.delete(id);
         card.classList.remove('selected');
         card.querySelector('.select-overlay').textContent = '+';
       } else {
@@ -152,6 +161,7 @@ async function fetchCardVersions(name) {
       imageUrl: c.image_uris?.normal || c.card_faces?.[0]?.image_uris?.normal,
       imageSmall: c.image_uris?.small || c.card_faces?.[0]?.image_uris?.small,
       prices: c.prices,
+      rarity: c.rarity,
       collectorNumber: c.collector_number
     }));
   } catch (e) { return []; }
@@ -197,6 +207,8 @@ async function resolveReceivingCards(parsed) {
       scryfallId: match.scryfallId,
       setName: match.setName,
       set: match.set,
+      rarity: match.rarity,
+      collectorNumber: match.collectorNumber,
       imageUrl: match.imageUrl,
       price: price || 0,
       versions
@@ -209,18 +221,21 @@ async function resolveReceivingCards(parsed) {
 function renderComparison() {
   // Giving side
   let givingTotal = 0;
-  const givingHtml = [...selectedCards.values()].map(card => {
-    const price = getScryPrice(card) * card.quantity;
+  const givingHtml = [...selectedCards.entries()].map(([uid, card]) => {
+    const qty = getGiveQty(uid);
+    const price = getScryPrice(card) * qty;
     givingTotal += price;
     return `
     <div class="trade-card" data-scryfall-id="${card.scryfallId}">
-      <button class="remove-card" data-side="giving" data-id="${card.scryfallId}">×</button>
+      <button class="remove-card" data-side="giving" data-id="${escapeAttr(uid)}">×</button>
       <img src="https://cards.scryfall.io/small/front/${card.scryfallId[0]}/${card.scryfallId[1]}/${card.scryfallId}.jpg" 
            onerror="this.src='images/back.png'">
       <div class="trade-card-info">
-        <div class="trade-card-name">${card.name}</div>
+        <div class="trade-card-name">${qty > 1 ? qty + 'x ' : ''}${card.name}</div>
         <div class="trade-card-set">${card.setName} ${card.foil !== 'normal' ? `(${card.foil})` : ''}</div>
+        ${hasMultipleOwners() ? `<div class="trade-card-owner">👤 ${escapeHtml(card.owner)}</div>` : ''}
         <div class="trade-card-price">$${price.toFixed(2)}</div>
+        ${card.quantity > 1 ? `<input type="number" class="trade-qty" data-id="${escapeAttr(uid)}" min="1" max="${card.quantity}" value="${qty}" title="Copies to trade (you own ${card.quantity})">` : ''}
       </div>
     </div>`;
   }).join('');
@@ -262,10 +277,20 @@ function renderComparison() {
     btn.onclick = () => {
       if (btn.dataset.side === 'giving') {
         selectedCards.delete(btn.dataset.id);
+        giveQty.delete(btn.dataset.id);
       } else {
         receivingCards.splice(parseInt(btn.dataset.idx), 1);
       }
       renderComparison();
+    };
+  });
+  
+  document.querySelectorAll('.trade-qty').forEach(input => {
+    input.onchange = () => {
+      const max = parseInt(input.max) || 1;
+      giveQty.set(input.dataset.id, Math.max(1, Math.min(max, parseInt(input.value) || 1)));
+      renderComparison();
+      updateSelectionInfo();
     };
   });
   
@@ -351,6 +376,8 @@ function openVersionModal(idx) {
           card.setName = newVersion.setName;
           card.set = newVersion.set;
           card.imageUrl = newVersion.imageUrl;
+          card.collectorNumber = newVersion.collectorNumber;
+          card.rarity = newVersion.rarity;
           card.foil = isFoil;
           card.price = isFoil ? parseFloat(newVersion.prices.usd_foil) || 0 : parseFloat(newVersion.prices.usd) || 0;
           modal.remove();
@@ -382,6 +409,7 @@ async function onCollectionLoaded() {
   document.getElementById('load-more')?.addEventListener('click', () => renderCollection(true));
   document.getElementById('clear-selection')?.addEventListener('click', () => {
     selectedCards.clear();
+    giveQty.clear();
     renderCollection();
     updateSelectionInfo();
   });
@@ -394,12 +422,13 @@ function onFiltersApplied() {
 function generateTradeSummary() {
   let text = '--- GIVING ---\n';
   let givingTotal = 0;
-  for (const card of selectedCards.values()) {
-    const price = getScryPrice(card) * card.quantity;
+  for (const [uid, card] of selectedCards) {
+    const qty = getGiveQty(uid);
+    const price = getScryPrice(card) * qty;
     givingTotal += price;
     const foilTag = card.foil !== 'normal' ? ` ${card.foil}` : '';
     const setCode = (card.setCode || card.set || '???').toUpperCase();
-    text += `${card.quantity}x ${card.name} (${setCode}${foilTag}) - $${price.toFixed(2)}\n`;
+    text += `${qty}x ${card.name} (${setCode}${foilTag}) - $${price.toFixed(2)}\n`;
   }
   text += `Total: $${givingTotal.toFixed(2)}\n\n`;
   
@@ -423,7 +452,7 @@ function generateTradeSummary() {
 
 function generateShareUrl() {
   const data = {
-    g: [...selectedCards.values()].map(c => ({ i: c.scryfallId, q: c.quantity })),
+    g: [...selectedCards.entries()].map(([uid, c]) => ({ i: c.scryfallId, q: getGiveQty(uid), o: c.owner, f: c.foil })),
     r: receivingCards.filter(c => !c.error).map(c => ({ n: c.name, s: c.set, f: c.foil ? 1 : 0, q: c.qty }))
   };
   const encoded = btoa(JSON.stringify(data));
@@ -438,8 +467,9 @@ async function loadFromShareUrl() {
     const data = JSON.parse(atob(t));
     // Load giving cards from collection (already loaded)
     for (const item of data.g || []) {
-      const card = collection.find(c => c.scryfallId === item.i);
-      if (card) selectedCards.set(card.scryfallId, { ...card, quantity: item.q });
+      const card = collection.find(c => c.scryfallId === item.i && (!item.o || c.owner === item.o) && (!item.f || c.foil === item.f))
+        || collection.find(c => c.scryfallId === item.i);
+      if (card) { selectedCards.set(card.uid, card); giveQty.set(card.uid, Math.min(item.q || 1, card.quantity)); }
     }
     // Load receiving cards
     if (data.r?.length) {
@@ -453,6 +483,88 @@ async function loadFromShareUrl() {
   } catch (e) { console.error('Failed to load trade:', e); return false; }
 }
 
+// === COMPLETE TRADE ===
+// Removes traded-away cards from the owner's collection and adds the received ones (binder "Trades")
+
+function openCompleteTradeModal() {
+  const giving = [...selectedCards.entries()];
+  const receiving = receivingCards.filter(c => !c.error && c.scryfallId);
+  const skipped = receivingCards.filter(c => c.error || !c.scryfallId);
+  if (!giving.length && !receiving.length) { showNotification('Add cards to the trade first'); return; }
+
+  const givingOwners = [...new Set(giving.map(([, c]) => c.owner))];
+  if (givingOwners.length > 1) {
+    showNotification('Trade away cards from one owner at a time');
+    return;
+  }
+  const owners = getCollectionOwners(collection);
+  const defaultOwner = givingOwners[0] || document.getElementById('owner-filter')?.value || owners[0] || '';
+
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="result-modal trade-complete-modal">
+      <h2>✅ Complete Trade</h2>
+      <label>Collection to update
+        <select id="trade-owner" ${givingOwners.length ? 'disabled' : ''}>
+          ${owners.map(o => `<option value="${escapeAttr(o)}" ${o === defaultOwner ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('')}
+        </select>
+      </label>
+      ${giving.length ? `<div>Remove from collection:</div><ul>${giving.map(([uid, c]) =>
+        `<li>${getGiveQty(uid)}x ${escapeHtml(c.name)} (${escapeHtml(c.setCode)}${c.foil !== 'normal' ? ', ' + c.foil : ''})</li>`).join('')}</ul>` : ''}
+      ${receiving.length ? `<div>Add to collection (binder "${TRADE_BINDER_NAME}"):</div><ul>${receiving.map(c =>
+        `<li>${c.qty}x ${escapeHtml(c.name)} (${escapeHtml((c.set || '').toUpperCase())}${c.foil ? ', foil' : ''})</li>`).join('')}</ul>` : ''}
+      ${skipped.length ? `<p class="collections-status error">${skipped.length} card(s) not found on Scryfall will be skipped.</p>` : ''}
+      <p class="collections-help">${canPublish()
+        ? 'This commits the change to GitHub. The live site updates after it redeploys.'
+        : '⚠️ No GitHub token in this browser, so the change is only saved on this device. Add one on the <a href="collections.html#github-settings">Upload Collection</a> page.'}</p>
+      <div id="trade-complete-status" class="collections-status"></div>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn cancel" id="trade-complete-cancel">Cancel</button>
+        <button type="button" class="modal-btn confirm" id="trade-complete-confirm">Complete Trade</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+
+  const close = () => modal.remove();
+  modal.querySelector('#trade-complete-cancel').onclick = close;
+  modal.onclick = e => { if (e.target === modal) close(); };
+
+  modal.querySelector('#trade-complete-confirm').onclick = async () => {
+    const btn = modal.querySelector('#trade-complete-confirm');
+    const status = modal.querySelector('#trade-complete-status');
+    const owner = modal.querySelector('#trade-owner').value;
+    if (!owner) { status.textContent = 'No collection to update.'; return; }
+    btn.disabled = true;
+    status.className = 'collections-status';
+    status.textContent = 'Saving...';
+    try {
+      const result = await completeTradeForOwner(owner,
+        giving.map(([uid, c]) => ({ rowKey: c.rowKey, qty: getGiveQty(uid) })),
+        receiving.map(c => ({
+          name: c.name, setCode: c.set, setName: c.setName, collectorNumber: c.collectorNumber,
+          foil: !!c.foil, rarity: c.rarity, qty: c.qty, scryfallId: c.scryfallId, price: c.price
+        })));
+      const missing = result.missing.reduce((s, m) => s + m.qty, 0);
+      status.className = 'collections-status ok';
+      status.textContent = `✓ Removed ${result.removed} and added ${result.added} card(s) for ${owner}` +
+        (missing ? `. ${missing} card(s) were no longer in the collection.` : '.') +
+        (result.published ? '' : ' Saved in this browser only.');
+      btn.textContent = 'Done';
+      btn.disabled = false;
+      btn.onclick = () => { history.replaceState({}, '', location.pathname); location.reload(); };
+      modal.querySelector('#trade-complete-cancel').remove();
+    } catch (e) {
+      console.error(e);
+      status.className = 'collections-status error';
+      status.textContent = `❌ ${e.message}`;
+      btn.disabled = false;
+    }
+  };
+}
+
+document.getElementById('complete-trade').onclick = openCompleteTradeModal;
+
 // Navigation
 document.getElementById('next-step1').onclick = () => goToStep(2);
 document.getElementById('back-step2').onclick = () => goToStep(1);
@@ -465,14 +577,17 @@ document.getElementById('next-step2').onclick = async () => {
   renderComparison();
 };
 document.getElementById('back-step3').onclick = () => goToStep(2);
-document.getElementById('new-trade').onclick = () => {
+document.getElementById('new-trade').onclick = () => resetTrade();
+
+function resetTrade() {
   selectedCards.clear();
+  giveQty.clear();
   receivingCards = [];
   document.getElementById('receive-list').value = '';
   goToStep(1);
   renderCollection();
   updateSelectionInfo();
-};
+}
 
 document.getElementById('copy-trade').onclick = async () => {
   const text = generateTradeSummary();
