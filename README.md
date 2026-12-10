@@ -208,6 +208,18 @@ The app auto-detects columns by header name, so it works with different CSV form
 
 Both Moxfield and ManaBox CSV exports are supported out of the box.
 
+### Uploading Collections, Owners and Trades
+
+Open **⬆️ Upload Collection** (`collections.html`) from the menu:
+
+- **Upload** a ManaBox CSV export and give it an **Owner** name. Each owner gets their own file (`data/collections/<owner>.csv`, listed in `data/collections.json`); `data/Collection.csv` is the original owner's file. Uploading again for the same owner replaces their collection.
+- When more than one owner exists, an **owner dropdown** appears next to the search bar on the collection views, an **Owner** sort option is added, cards show an owner badge, and `index.html?owner=Name` links straight to one person's cards.
+- In the **Trade Calculator**, step 3 has **✅ Complete Trade**: traded-away cards are removed from (or decremented in) that owner's CSV, and received cards are added to a `Trades` binder.
+
+ManaBox has no public API, so the CSV export is the way to bring a collection in.
+
+**Saving for everyone:** GitHub Pages is static, so uploads and trades are saved by committing to this repository through the GitHub API. On the Upload Collection page, paste a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) limited to this repo with **Contents: Read and write**. The token is stored only in that browser's localStorage (shared by all your `*.github.io` project pages, so use a token limited to this one repo). Without a token, changes are saved in that browser only. The browser that made a change sees it immediately; everyone else sees it after Pages redeploys (about a minute).
+
 ### Changing the Admin Password
 
 The trading binder and wishlist use a shared password for admin access (add/remove cards). The password hash is stored in `data/admin-password.json`.

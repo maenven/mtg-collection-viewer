@@ -3175,3 +3175,38 @@ h1 {
   color: var(--text-primary);
 }
 
+
+/* === Upload Collection page === */
+.collections-page { max-width: 900px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+.collections-panel { background: var(--bg-secondary); border: 1px solid var(--bg-tertiary); border-radius: 12px; padding: 20px; }
+.collections-panel h2 { margin: 0 0 10px; color: var(--text-primary); font-size: 1.2rem; }
+.collections-help { color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5; margin: 0 0 15px; }
+.collections-help a, .collections-banner a { color: var(--accent); }
+.collections-form { display: flex; flex-direction: column; gap: 12px; }
+.collections-form label { display: flex; flex-direction: column; gap: 6px; color: var(--text-secondary); font-size: 0.9rem; }
+.collections-form input[type="text"], .collections-form input[type="password"], .collections-form input[type="file"] {
+  padding: 10px; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--bg-tertiary); border-radius: 6px; font-size: 1rem;
+}
+.collections-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.collections-status { font-size: 0.9rem; color: var(--text-secondary); min-height: 1.2em; }
+.collections-status.ok { color: #4caf50; }
+.collections-status.error { color: #f44336; }
+.collections-banner { background: rgba(255, 152, 0, 0.12); border: 1px solid #ff9800; color: var(--text-primary); border-radius: 8px; padding: 12px 16px; font-size: 0.9rem; }
+.collections-banner.hidden { display: none; }
+.owner-list { display: flex; flex-direction: column; gap: 10px; }
+.owner-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px; background: var(--bg-primary); border-radius: 8px; }
+.owner-name { font-weight: 600; color: var(--text-primary); }
+.owner-meta { color: var(--text-secondary); font-size: 0.85rem; flex: 1; }
+.owner-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.owner-actions .trade-back-btn { padding: 6px 12px; font-size: 0.85rem; text-decoration: none; }
+.owner-badge { background: #5c6bc0; color: #fff; }
+
+/* Complete-trade dialog */
+.trade-complete-modal { max-width: 560px; }
+.trade-complete-modal label { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; color: var(--text-secondary); }
+.trade-complete-modal select { padding: 8px; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--bg-tertiary); border-radius: 6px; }
+.trade-complete-modal ul { margin: 6px 0 12px 18px; color: var(--text-primary); font-size: 0.9rem; max-height: 160px; overflow-y: auto; }
+.trade-qty { width: 56px; margin-top: 4px; padding: 2px 4px; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--bg-tertiary); border-radius: 4px; }
+.trade-card-owner { font-size: 0.75rem; color: var(--text-secondary); }
+.owner-filter-select { padding: 10px 14px; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--accent); border-radius: 8px; font-size: 0.9rem; }
+@media (max-width: 768px) { .search-hero { flex-wrap: wrap; } }

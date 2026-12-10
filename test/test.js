@@ -1893,6 +1893,93 @@ sortOrder.test('CMC sort handles missing cmc as 0', () => {
   assertEquals(cards[2].name, 'A');
 });
 
+// === Collections: owners, uploads, trades ===
+const col = suite('Collections & Trades');
+const SAMPLE_CSV = [
+  'Binder Name,Binder Type,Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,ManaBox ID,Scryfall ID,Purchase price,Misprint,Altered,Condition,Language,Purchase price currency,Added',
+  'main,binder,Sol Ring,C21,Commander 2021,263,normal,uncommon,3,1,id-sol,1.50,false,false,near_mint,en,USD,2026-01-01T00:00:00.000Z',
+  'main,binder,"Daredevil, Man Without Fear",MSH,Marvel Super Heroes,213,foil,rare,1,2,id-dd,0.31,false,false,near_mint,en,USD,2026-01-01T00:00:00.000Z',
+  'main,binder,"Say ""Hi""",TST,Test Set,1,normal,common,2,3,id-hi,0.10,false,false,near_mint,en,USD,2026-01-01T00:00:00.000Z',
+  ''
+].join('\n');
+
+if (typeof parseCollectionCsv === 'function') {
+  col.test('parseCsvRows handles escaped quotes', () => {
+    const rows = parseCsvRows('a,"b ""c""",d\n');
+    assertEquals(rows[0][1], 'b "c"');
+  });
+
+  col.test('parseCollectionCsv tags owner and source file', () => {
+    const cards = parseCollectionCsv(SAMPLE_CSV, 'Ian', 'data/Collection.csv');
+    assertEquals(cards.length, 3);
+    assertEquals(cards[0].owner, 'Ian');
+    assertEquals(cards[1].name, 'Daredevil, Man Without Fear');
+    assertEquals(cards[0].sourceFile, 'data/Collection.csv');
+    assert(cards[0].uid !== cards[1].uid, 'uids are unique');
+  });
+
+  col.test('Owner column in CSV overrides file owner', () => {
+    const cards = parseCollectionCsv('Name,Scryfall ID,Owner\nSol Ring,id-sol,Alex\n', 'Ian');
+    assertEquals(cards[0].owner, 'Alex');
+  });
+
+  col.test('validateCollectionCsv rejects files without Scryfall ID', () => {
+    assert(!validateCollectionCsv('Name,Set\nSol Ring,C21\n').ok);
+    const ok = validateCollectionCsv(SAMPLE_CSV);
+    assert(ok.ok);
+    assertEquals(ok.total, 6);
+  });
+
+  col.test('ownerFileName makes safe paths', () => {
+    assertEquals(ownerFileName('Jane Doe!'), 'data/collections/jane-doe.csv');
+  });
+
+  col.test('Trade decrements quantity and keeps other lines untouched', () => {
+    const [sol] = parseCollectionCsv(SAMPLE_CSV, 'Ian');
+    const r = applyTradeToCsv(SAMPLE_CSV, [{ rowKey: sol.rowKey, qty: 1 }], []);
+    const after = parseCollectionCsv(r.text, 'Ian');
+    assertEquals(after.find(c => c.scryfallId === 'id-sol').quantity, 2);
+    assert(r.text.includes('main,binder,"Say ""Hi""",TST'), 'untouched line kept byte-for-byte');
+    assertEquals(r.removed, 1);
+  });
+
+  col.test('Trading away the last copy removes the row', () => {
+    const cards = parseCollectionCsv(SAMPLE_CSV, 'Ian');
+    const dd = cards.find(c => c.scryfallId === 'id-dd');
+    const r = applyTradeToCsv(SAMPLE_CSV, [{ rowKey: dd.rowKey, qty: 1 }], []);
+    assert(!r.text.includes('Daredevil'), 'row removed');
+    assert(r.text.endsWith('\n'), 'trailing newline kept');
+  });
+
+  col.test('Received cards are added to the Trades binder', () => {
+    const recv = { name: 'Mana Crypt', setCode: '2xm', setName: 'Double Masters', collectorNumber: '270', foil: true, rarity: 'mythic', qty: 1, scryfallId: 'id-crypt', price: 150 };
+    const r1 = applyTradeToCsv(SAMPLE_CSV, [], [recv], new Date('2026-12-10T00:00:00Z'));
+    const added = parseCollectionCsv(r1.text, 'Ian').find(c => c.scryfallId === 'id-crypt');
+    assertEquals(added.binderName, 'Trades');
+    assertEquals(added.foil, 'foil');
+    assertEquals(added.setCode, '2XM');
+    assertEquals(added.price, 150);
+    // Receiving the same card again stacks onto the same row
+    const r2 = applyTradeToCsv(r1.text, [], [recv]);
+    const rows = parseCollectionCsv(r2.text, 'Ian').filter(c => c.scryfallId === 'id-crypt');
+    assertEquals(rows.length, 1);
+    assertEquals(rows[0].quantity, 2);
+  });
+
+  col.test('Missing cards are reported, not invented', () => {
+    const r = applyTradeToCsv(SAMPLE_CSV, [{ rowKey: 'nope|normal||near_mint|en', qty: 2 }], []);
+    assertEquals(r.missing.length, 1);
+    assertEquals(r.removed, 0);
+  });
+
+  col.test('CRLF files stay CRLF', () => {
+    const crlf = SAMPLE_CSV.replace(/\n/g, '\r\n');
+    const [sol] = parseCollectionCsv(crlf, 'Ian');
+    const r = applyTradeToCsv(crlf, [{ rowKey: sol.rowKey, qty: 1 }], []);
+    assert(!/[^\r]\n/.test(r.text), 'no bare LF');
+  });
+}
+
 // Run all tests
 Object.keys(suites).forEach(suiteName => {
   suites[suiteName].forEach(({ name, fn }) => {

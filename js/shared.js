@@ -178,6 +178,7 @@ function renderCardHTML(card, nameCounts = {}) {
          ${card.binderName}
        </span>`
     : ''}
+        ${card.owner && hasMultipleOwners() ? `<span class="badge owner-badge clickable" data-filter="owner" data-value="${escapeAttr(card.owner)}" title="Owner">👤 ${escapeHtml(card.owner)}</span>` : ''}
         ${card.foil !== 'normal' ? `<span class="badge foil-${card.foil} clickable" data-filter="foil" data-value="${card.foil}">${card.foil}</span>` : ''}
         ${card.reserved ? `<span class="badge reserved-badge clickable" data-filter="reserved" data-value="yes">RL</span>` : ''}
         ${mainType ? `<span class="badge type-badge clickable" data-filter="type" data-value="${mainType}">${mainType}</span>` : ''}
@@ -256,6 +257,7 @@ function setupCardInteractions(container) {
       else if (filter === 'cmc') window.cmcFilter = parseInt(value);
       else if (filter === 'reserved') document.getElementById('reserved-filter').value = value;
       else if (filter === 'binder') window.binderFilter = value;
+      else if (filter === 'owner' && document.getElementById('owner-filter')) document.getElementById('owner-filter').value = value;
       else if (filter === 'search') document.getElementById('search').value = value;
       applyFilters();
     });
@@ -438,67 +440,19 @@ async function fetchWithFallback(paths) {
 }
 
 async function loadCollection() {
-  const response = await fetchWithFallback(['data/Collection.csv', 'data/collection.csv']);
-  if (!response.ok) {
-    console.error('Failed to load Collection.csv:', response.status);
-    collection = [];
+  collection = await loadAllCollectionCards();
+  if (!collection.length) {
+    console.error('No collection files could be loaded');
     filteredCollection = [];
     setupPriceSlider();
     updateStats();
+    populateOwnerFilter();
     if (typeof onCollectionLoaded === 'function') onCollectionLoaded();
     return collection;
   }
-  const text = await response.text();
-  const lines = text.replace(/\r/g, '').split('\n');
-  const headerLine = lines[0];
-  const headers = parseCSVLine(headerLine).map(h => h.trim().toLowerCase());
   
-  // Map column names to indices (supports different CSV formats)
-  const col = {
-    name: headers.findIndex(h => h === 'name'),
-    setCode: headers.findIndex(h => h === 'set code' || h === 'edition code' || h === 'set'),
-    setName: headers.findIndex(h => h === 'set name' || h === 'edition'),
-    binderName: headers.findIndex(h => h === 'binder name'),
-    binderType: headers.findIndex(h => h === 'binder type'),
-    collectorNumber: headers.findIndex(h => h === 'collector number' || h === 'card number'),
-    foil: headers.findIndex(h => h === 'foil'),
-    rarity: headers.findIndex(h => h === 'rarity'),
-    quantity: headers.findIndex(h => h === 'quantity' || h === 'count'),
-    scryfallId: headers.findIndex(h => h === 'scryfall id'),
-    price: headers.findIndex(h => h === 'price' || h === 'purchase price'),
-    condition: headers.findIndex(h => h === 'condition'),
-    language: headers.findIndex(h => h === 'language'),
-    currency: headers.findIndex(h => h === 'currency' || h === 'purchase price currency')
-  };
-  
-  collection = lines.slice(1)
-    .filter(line => line.trim())
-    .map(line => {
-      const parts = parseCSVLine(line);
-      return {
-        name: parts[col.name] || '',
-        setCode: parts[col.setCode] || '',
-        setName: parts[col.setName] || '',
-        binderName: col.binderName >= 0 ? (parts[col.binderName] || '').trim() : '',
-        binderType: col.binderType >= 0 ? (parts[col.binderType] || '').trim() : '',
-        collectorNumber: parts[col.collectorNumber] || '',
-        foil: parts[col.foil] || 'normal',
-        rarity: parts[col.rarity] || 'common',
-        quantity: parseInt(parts[col.quantity]) || 1,
-        scryfallId: parts[col.scryfallId] || '',
-        price: parseFloat(parts[col.price]) || 0,
-        condition: parts[col.condition] || '',
-        language: parts[col.language] || '',
-        currency: parts[col.currency] || 'USD'
-      };
-    })
-    .filter(card => card.name && card.scryfallId);
-  
-  maxPriceValue = Math.ceil(Math.max(...collection.map(c => c.price)));
+  maxPriceValue = Math.max(1, Math.ceil(Math.max(...collection.map(c => c.price))));
   setupPriceSlider();
-  
-  filteredCollection = [...collection];
-  filteredCollection.sort((a, b) => (getCardPrice(b) * b.quantity) - (getCardPrice(a) * a.quantity));
   
   // Load cached full data if available
   for (const card of collection) {
@@ -506,16 +460,10 @@ async function loadCollection() {
     if (cached) Object.assign(card, cached);
   }
   
-  // Re-sort after cached data may have changed prices
+  populateOwnerFilter();
+  filteredCollection = collection.filter(matchesOwnerFilter);
   const sort = document.getElementById('sort')?.value || 'price-desc';
-  filteredCollection.sort((a, b) => {
-    switch(sort) {
-      case 'name': return a.name.localeCompare(b.name);
-      case 'price-asc': return (getCardPrice(a) * a.quantity) - (getCardPrice(b) * b.quantity);
-      case 'price-desc':
-      default: return (getCardPrice(b) * b.quantity) - (getCardPrice(a) * a.quantity);
-    }
-  });
+  filteredCollection.sort((a, b) => compareCards(a, b, sort));
   updateStats();
   
   // Update price source state after loading cached data
@@ -529,6 +477,74 @@ async function loadCollection() {
   
   return collection;
 }
+
+// === OWNERS ===
+
+function compareCards(a, b, sort) {
+  const byPrice = (getCardPrice(b) * b.quantity) - (getCardPrice(a) * a.quantity);
+  switch(sort) {
+    case 'name': return a.name.localeCompare(b.name);
+    case 'rarity': return b.rarity.localeCompare(a.rarity);
+    case 'set': return a.setName.localeCompare(b.setName);
+    case 'owner': return (a.owner || '').localeCompare(b.owner || '') || byPrice;
+    case 'cmc-asc': return (a.cmc || 0) - (b.cmc || 0);
+    case 'cmc-desc': return (b.cmc || 0) - (a.cmc || 0);
+    case 'price-asc': return -byPrice;
+    case 'price-desc':
+    default: return byPrice;
+  }
+}
+
+let multipleOwners = false;
+function hasMultipleOwners() {
+  return multipleOwners;
+}
+
+function matchesOwnerFilter(card) {
+  const owner = document.getElementById('owner-filter')?.value || '';
+  return !owner || card.owner === owner;
+}
+
+// Adds an owner dropdown and "Owner" sort next to the existing filters when 2+ people have collections
+function populateOwnerFilter() {
+  const owners = getCollectionOwners(collection);
+  multipleOwners = owners.length > 1;
+  const sortSelect = document.getElementById('sort');
+  let select = document.getElementById('owner-filter');
+  if (!select && sortSelect && owners.length > 1) {
+    select = document.createElement('select');
+    select.id = 'owner-filter';
+    select.title = 'Filter by owner';
+    // Keep it visible next to the search bar rather than inside the collapsed filters
+    const searchWrapper = document.querySelector('.search-hero .search-wrapper');
+    if (searchWrapper) {
+      select.className = 'owner-filter-select';
+      searchWrapper.after(select);
+    } else {
+      sortSelect.parentNode.insertBefore(select, sortSelect);
+    }
+    select.addEventListener('change', () => {
+      const url = new URL(location.href);
+      if (select.value) url.searchParams.set('owner', select.value); else url.searchParams.delete('owner');
+      history.replaceState({}, '', url);
+      applyFilters();
+    });
+  }
+  if (sortSelect && owners.length > 1 && !sortSelect.querySelector('option[value="owner"]')) {
+    sortSelect.insertAdjacentHTML('beforeend', '<option value="owner">Owner</option>');
+  }
+  if (!select) return;
+  const current = select.value || new URLSearchParams(location.search).get('owner') || '';
+  select.innerHTML = '<option value="">All Owners</option>' +
+    owners.map(o => `<option value="${escapeAttr(o)}">${escapeHtml(o)}</option>`).join('');
+  select.value = owners.includes(current) ? current : '';
+  select.style.display = owners.length > 1 ? '' : 'none';
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+const escapeAttr = escapeHtml;
 
 function setupPriceSlider() {
   const slider = document.getElementById('price-range');
@@ -604,22 +620,12 @@ function applyFilters() {
       matchesDuplicates &&
       matchesBinder &&
       matchesBinderType &&
+      matchesOwnerFilter(card) &&
       getCardPrice(card) >= priceMin &&
       getCardPrice(card) <= priceMax;
   });
   
-  filteredCollection.sort((a, b) => {
-    switch(sort) {
-      case 'name': return a.name.localeCompare(b.name);
-      case 'rarity': return b.rarity.localeCompare(a.rarity);
-      case 'set': return a.setName.localeCompare(b.setName);
-      case 'cmc-asc': return (a.cmc || 0) - (b.cmc || 0);
-      case 'cmc-desc': return (b.cmc || 0) - (a.cmc || 0);
-      case 'price-asc': return (getCardPrice(a) * a.quantity) - (getCardPrice(b) * b.quantity);
-      case 'price-desc':
-      default: return (getCardPrice(b) * b.quantity) - (getCardPrice(a) * a.quantity);
-    }
-  });
+  filteredCollection.sort((a, b) => compareCards(a, b, sort));
   
   updateStats();
   if (typeof onFiltersApplied === 'function') {
@@ -699,6 +705,7 @@ document.getElementById('clear-filters')?.addEventListener('click', () => {
   document.getElementById('reserved-filter') && (document.getElementById('reserved-filter').value = '');
   document.getElementById('duplicates-filter') && (document.getElementById('duplicates-filter').value = '');
   document.getElementById('binder-type-filter') && (document.getElementById('binder-type-filter').value = '');
+  document.getElementById('owner-filter') && (document.getElementById('owner-filter').value = '');
   document.querySelectorAll('.color-checkboxes input').forEach(cb => cb.checked = false);
   if (priceSlider) priceSlider.set([0, maxPriceValue]);
   window.cmcFilter = undefined;
@@ -786,19 +793,8 @@ function initApp() {
     const scryfallOption = priceSourceSelect.querySelector('option[value="scryfall"]');
     
     const refreshPriceDisplay = () => {
-      filteredCollection.sort((a, b) => {
-        const sort = document.getElementById('sort')?.value || 'price-desc';
-        switch(sort) {
-          case 'name': return a.name.localeCompare(b.name);
-          case 'rarity': return b.rarity.localeCompare(a.rarity);
-          case 'set': return a.setName.localeCompare(b.setName);
-          case 'cmc-asc': return (a.cmc || 0) - (b.cmc || 0);
-          case 'cmc-desc': return (b.cmc || 0) - (a.cmc || 0);
-          case 'price-asc': return (getCardPrice(a) * a.quantity) - (getCardPrice(b) * b.quantity);
-          case 'price-desc':
-          default: return (getCardPrice(b) * b.quantity) - (getCardPrice(a) * a.quantity);
-        }
-      });
+      const sort = document.getElementById('sort')?.value || 'price-desc';
+      filteredCollection.sort((a, b) => compareCards(a, b, sort));
       updateStats();
       if (typeof onFiltersApplied === 'function') onFiltersApplied();
       if (typeof renderCharts === 'function') renderCharts();

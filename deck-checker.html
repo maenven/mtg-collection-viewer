@@ -26,6 +26,7 @@
         <a href="trade-calculator.html" class="menu-item">⚖️ Trade Calculator</a>
         <a href="trading-binder.html" class="menu-item">📖 Trading Binder</a>
         <a href="wishlist.html" class="menu-item">💫 Wishlist</a>
+        <a href="collections.html" class="menu-item">⬆️ Upload Collection</a>
         <a href="trivia.html" class="menu-item">🎯 Collection Trivia</a>
         <a href="guess-card.html" class="menu-item">🎴 Guess the Card</a>
         <a href="game-tracker.html" class="menu-item">🎮 Game Tracker</a>
@@ -100,6 +101,8 @@
   </div>
 
   <a href="index.html" class="back-link">← Back to Collection</a>
+
+  <script src="js/collections.js"></script>
 
   <script>
     // Menu toggle (runs immediately since script is at end of body)
@@ -187,37 +190,18 @@
     }
 
     async function loadCollection() {
-      let response = await fetch('data/Collection.csv');
-      if (!response.ok) response = await fetch('data/collection.csv');
-      if (!response.ok) { await loadWishlist(); return; }
-      const text = await response.text();
-      const lines = text.replace(/\r/g, '').split('\n');
-      const headers = parseCSVLine(lines[0]).map(h => h.trim().toLowerCase());
-      const ci = {
-        name: headers.findIndex(h => h === 'name'),
-        setCode: headers.findIndex(h => h === 'set code' || h === 'edition code' || h === 'set'),
-        setName: headers.findIndex(h => h === 'set name' || h === 'edition'),
-        collectorNumber: headers.findIndex(h => h === 'collector number' || h === 'card number'),
-        foil: headers.findIndex(h => h === 'foil'),
-        scryfallId: headers.findIndex(h => h === 'scryfall id')
-      };
-      
-      for (const line of lines.slice(1)) {
-        if (!line.trim()) continue;
-        const parts = parseCSVLine(line);
-        const name = (parts[ci.name] || '').toLowerCase();
-        const scryfallId = parts[ci.scryfallId] || '';
-        
-        if (!scryfallId || !name) continue;
-        
-        const cached = await getCardData(scryfallId);
+      const cards = await loadAllCollectionCards();
+      for (const card of cards) {
+        const name = card.name.toLowerCase();
+        const cached = await getCardData(card.scryfallId);
         const cardVersion = {
-          scryfallId,
-          setCode: parts[ci.setCode] || '',
-          collectorNumber: parts[ci.collectorNumber] || '',
-          foil: parts[ci.foil] || 'normal',
+          scryfallId: card.scryfallId,
+          setCode: card.setCode,
+          collectorNumber: card.collectorNumber,
+          foil: card.foil,
+          owner: card.owner,
           type_line: cached?.type_line || '',
-          setName: parts[ci.setName] || '',
+          setName: card.setName,
           oracle_id: cached?.oracle_id
         };
         

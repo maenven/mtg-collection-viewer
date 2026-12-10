@@ -45,6 +45,7 @@
         <a href="trade-calculator.html" class="menu-item">⚖️ Trade Calculator</a>
         <a href="trading-binder.html" class="menu-item">📖 Trading Binder</a>
         <a href="wishlist.html" class="menu-item">💫 Wishlist</a>
+        <a href="collections.html" class="menu-item">⬆️ Upload Collection</a>
         <a href="trivia.html" class="menu-item active">🎯 Collection Trivia</a>
       </div>
       <div class="menu-section">
@@ -83,6 +84,8 @@
     </div>
   </div>
 
+  <script src="js/collections.js"></script>
+
   <script>
     // Menu & Theme
     document.getElementById('menu-toggle').addEventListener('click', () => {
@@ -108,38 +111,7 @@
     let answered = false;
 
     async function loadCollection() {
-      const response = await fetch('data/Collection.csv');
-      const text = await response.text();
-      const lines = text.split('\n').slice(1);
-      
-      // Proper CSV parsing
-      const parseCSV = (line) => {
-        const result = [];
-        let current = '';
-        let inQuotes = false;
-        for (const char of line) {
-          if (char === '"') inQuotes = !inQuotes;
-          else if (char === ',' && !inQuotes) { result.push(current); current = ''; }
-          else current += char;
-        }
-        result.push(current);
-        return result;
-      };
-      
-      collection = lines.filter(l => l.trim()).map(line => {
-        const p = parseCSV(line);
-        return {
-          name: p[0] || '',
-          setCode: p[1] || '',
-          setName: p[2] || '',
-          foil: p[4] || 'normal',
-          rarity: p[5] || '',
-          quantity: parseInt(p[6]) || 1,
-          scryfallId: p[8] || '',
-          price: parseFloat(p[9]) || 0,
-          currency: p[14] || 'USD'
-        };
-      }).filter(c => c.name && c.price >= 0);
+      collection = (await loadAllCollectionCards()).filter(c => c.name && c.price >= 0);
       startGame();
     }
 

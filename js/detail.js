@@ -42,9 +42,7 @@ async function loadCardDetails() {
   }
 
   try {
-    const csvResponse = await fetch('data/Collection.csv');
-    const csvText = await csvResponse.text();
-    const collectionCard = parseCollectionData(csvText, scryfallId);
+    const collectionCard = parseCollectionData(await loadAllCollectionCards(), scryfallId);
     
     // Try cache first
     let card = await getCachedCard(scryfallId);
@@ -80,22 +78,18 @@ async function loadCardDetails() {
   }
 }
 
-function parseCollectionData(csvText, scryfallId) {
-  const lines = csvText.split('\n').slice(1);
-  for (const line of lines) {
-    if (!line.trim()) continue;
-    const parts = parseCSVLine(line);
-    if (parts[8] === scryfallId) {
-      return {
-        quantity: parseInt(parts[6]) || 1,
-        price: parseFloat(parts[9]) || 0,
-        foil: parts[4],
-        condition: parts[12],
-        currency: parts[14] || 'USD'
-      };
-    }
-  }
-  return null;
+function parseCollectionData(cards, scryfallId) {
+  const matches = cards.filter(c => c.scryfallId === scryfallId);
+  if (!matches.length) return null;
+  const card = matches[0];
+  return {
+    quantity: matches.reduce((sum, c) => sum + c.quantity, 0),
+    price: card.price,
+    foil: card.foil,
+    condition: card.condition,
+    currency: card.currency,
+    owners: [...new Set(matches.map(c => c.owner).filter(Boolean))]
+  };
 }
 
 function formatDetailPrice(price, currency = 'USD') {
@@ -189,6 +183,11 @@ function renderCardDetails(card, collectionCard) {
               <span class="stat-label">Condition</span>
               <span class="stat-value">${collectionCard.condition.replace('_', ' ')}</span>
             </div>
+            ${collectionCard.owners.length ? `
+            <div class="stat">
+              <span class="stat-label">${collectionCard.owners.length > 1 ? 'Owners' : 'Owner'}</span>
+              <span class="stat-value">${collectionCard.owners.map(o => escapeHtml(o)).join(', ')}</span>
+            </div>` : ''}
           </div>
         </div>
         ` : ''}
