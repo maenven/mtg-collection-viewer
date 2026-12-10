@@ -3264,3 +3264,9 @@ h1 {
 .guide-cta { text-align: center; }
 .guide-cta .upload-go { display: inline-block; padding: 16px 32px; text-decoration: none; }
 @media (max-width: 768px) { .guide-step { padding: 14px; gap: 10px; } .guide-num { width: 28px; height: 28px; font-size: 0.85rem; } }
+.data-load-pill { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--bg-secondary); border: 1px solid var(--accent); color: var(--text-primary); padding: 8px 18px; border-radius: 20px; font-size: 0.85rem; z-index: 9000; box-shadow: 0 4px 20px rgba(0,0,0,0.4); }
+.trade-with { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 10px 0 15px; color: var(--text-secondary); }
+.trade-with select { padding: 10px 14px; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--accent); border-radius: 8px; font-size: 0.95rem; }
+.receive-search { max-width: 600px; margin: 10px auto; }
+.receive-search input { padding: 12px 20px 12px 50px; font-size: 1rem; }
+#receive-owner.hidden, #receive-typed.hidden, .trade-with.hidden { display: none; }

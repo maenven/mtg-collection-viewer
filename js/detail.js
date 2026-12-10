@@ -171,10 +171,12 @@ function renderCardDetails(card, collectionCard) {
               <span class="stat-label">Quantity</span>
               <span class="stat-value">${collectionCard.quantity}</span>
             </div>
-            <div class="stat">
-              <span class="stat-label">Value</span>
-              <span class="stat-value">${(() => { const p = getDetailPrice(collectionCard, card); return formatDetailPrice(p.price, p.currency); })()}</span>
-            </div>
+            ${(() => {
+              const p = getDetailPrice(collectionCard, card);
+              const each = `<div class="stat"><span class="stat-label">Price (each)</span><span class="stat-value">${formatDetailPrice(p.price / collectionCard.quantity, p.currency)}</span></div>`;
+              const total = collectionCard.quantity > 1 ? `<div class="stat"><span class="stat-label">Total (x${collectionCard.quantity})</span><span class="stat-value">${formatDetailPrice(p.price, p.currency)}</span></div>` : '';
+              return each + total;
+            })()}
             <div class="stat">
               <span class="stat-label">Finish</span>
               <span class="stat-value">${collectionCard.foil}</span>

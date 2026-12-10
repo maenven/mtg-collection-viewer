@@ -1,6 +1,7 @@
 // Trade Calculator
 let selectedCards = new Map(); // card.uid -> card
 let giveQty = new Map(); // card.uid -> how many copies are traded away
+let receivePicks = new Map(); // card.uid -> card picked from another owner's collection
 let receivingCards = []; // { name, set, foil, price, scryfallId, imageUrl, versions }
 let imageObserver;
 const CARDS_PER_PAGE = 30;
@@ -66,7 +67,7 @@ function renderCollection(append = false) {
       </div>
       <div class="card-header">
         <div class="card-name">${card.name}</div>
-        <div class="card-value">$${(price * card.quantity).toFixed(2)}</div>
+        <div class="card-value" title="Price per copy">$${price.toFixed(2)}</div>
       </div>
       <div class="card-set">${card.setName}</div>
       <div class="card-details">
@@ -255,7 +256,9 @@ function renderComparison() {
       <img src="${card.imageUrl || 'images/back.png'}" onerror="this.src='images/back.png'">
       <div class="trade-card-info">
         <div class="trade-card-name">${card.qty > 1 ? card.qty + 'x ' : ''}${card.name}</div>
-        <div class="trade-card-set">${card.error ? 'Not found' : card.setName} ${card.foil ? '(foil)' : ''}</div>
+        <div class="trade-card-set">${card.error ? 'Not found' : card.setName} ${card.foil ? `(${card.finish || 'foil'})` : ''}</div>
+        ${card.fromOwner ? `<div class="trade-card-owner">👤 ${escapeHtml(card.fromOwner)}</div>` : ''}
+        ${card.maxQty > 1 ? `<input type="number" class="trade-qty-recv trade-qty" data-idx="${idx}" min="1" max="${card.maxQty}" value="${card.qty}" title="Copies you get (they own ${card.maxQty})">` : ''}
         <div class="trade-card-price">${card.error ? '?' : '$' + totalPrice.toFixed(2)}</div>
         ${hasVersions ? `<button class="change-version-btn" data-idx="${idx}">Change Version</button>` : ''}
       </div>
@@ -279,13 +282,24 @@ function renderComparison() {
         selectedCards.delete(btn.dataset.id);
         giveQty.delete(btn.dataset.id);
       } else {
-        receivingCards.splice(parseInt(btn.dataset.idx), 1);
+        const [removed] = receivingCards.splice(parseInt(btn.dataset.idx), 1);
+        if (removed?.fromOwner) {
+          for (const [uid, c] of receivePicks) if (c.rowKey === removed.rowKey && c.owner === removed.fromOwner) receivePicks.delete(uid);
+        }
       }
       renderComparison();
     };
   });
   
-  document.querySelectorAll('.trade-qty').forEach(input => {
+  document.querySelectorAll('.trade-qty-recv').forEach(input => {
+    input.onchange = () => {
+      const card = receivingCards[parseInt(input.dataset.idx)];
+      card.qty = Math.max(1, Math.min(card.maxQty, parseInt(input.value) || 1));
+      renderComparison();
+    };
+  });
+  
+  document.querySelectorAll('.trade-qty:not(.trade-qty-recv)').forEach(input => {
     input.onchange = () => {
       const max = parseInt(input.max) || 1;
       giveQty.set(input.dataset.id, Math.max(1, Math.min(max, parseInt(input.value) || 1)));
@@ -394,6 +408,7 @@ function openVersionModal(idx) {
 
 async function onCollectionLoaded() {
   setupImageObserver();
+  setupTradeWith();
   
   // Check for shared trade URL first
   const loaded = await loadFromShareUrl();
@@ -483,6 +498,96 @@ async function loadFromShareUrl() {
   } catch (e) { console.error('Failed to load trade:', e); return false; }
 }
 
+// === TRADING WITH ANOTHER OWNER ===
+
+function getTradeWith() {
+  return document.getElementById('trade-with')?.value || '';
+}
+
+function setupTradeWith() {
+  const owners = getCollectionOwners(collection);
+  const wrap = document.getElementById('trade-with-wrap');
+  const select = document.getElementById('trade-with');
+  if (owners.length < 2) { wrap.classList.add('hidden'); return; }
+  wrap.classList.remove('hidden');
+  refreshTradeWithOptions();
+  select.onchange = () => {
+    receivePicks.clear();
+    const byOwner = !!select.value;
+    document.getElementById('receive-typed').classList.toggle('hidden', byOwner);
+    document.getElementById('receive-owner').classList.toggle('hidden', !byOwner);
+    if (byOwner) renderReceiveOwnerCards();
+  };
+  document.getElementById('receive-search').oninput = () => renderReceiveOwnerCards();
+}
+
+// Offer every owner except the one whose cards are being traded away
+function refreshTradeWithOptions() {
+  const select = document.getElementById('trade-with');
+  if (!select) return;
+  const giver = [...selectedCards.values()][0]?.owner;
+  const current = select.value;
+  const owners = getCollectionOwners(collection).filter(o => o !== giver);
+  select.innerHTML = '<option value="">Someone not on this site (type the cards)</option>' +
+    owners.map(o => `<option value="${escapeAttr(o)}">${escapeHtml(o)}</option>`).join('');
+  if (owners.includes(current)) select.value = current;
+  else if (current) { select.value = ''; select.onchange?.(); }
+}
+
+function renderReceiveOwnerCards() {
+  const owner = getTradeWith();
+  const search = document.getElementById('receive-search').value.trim().toLowerCase();
+  const cards = collection
+    .filter(c => c.owner === owner && (!search || c.name.toLowerCase().includes(search)))
+    .sort((a, b) => getScryPrice(b) - getScryPrice(a))
+    .slice(0, 60);
+  const container = document.getElementById('receive-owner-cards');
+  container.innerHTML = cards.map(card => {
+    const picked = receivePicks.has(card.uid);
+    return `
+    <div class="card ${card.foil !== 'normal' ? card.foil : ''} ${picked ? 'selected' : ''}" data-scryfall-id="${card.scryfallId}" data-uid="${escapeAttr(card.uid)}">
+      <div class="card-image-wrapper">
+        <div class="card-image-inner">
+          <img alt="${escapeAttr(card.name)}" class="card-image">
+          <img src="images/back.png" alt="Card back" class="card-back">
+        </div>
+        <div class="select-overlay">${picked ? '✓' : '+'}</div>
+      </div>
+      <div class="card-header">
+        <div class="card-name">${escapeHtml(card.name)}</div>
+        <div class="card-value">$${getScryPrice(card).toFixed(2)}</div>
+      </div>
+      <div class="card-set">${escapeHtml(card.setName)}</div>
+      <div class="card-details">
+        <span class="badge rarity-${card.rarity}">${card.rarity}</span>
+        ${card.foil !== 'normal' ? `<span class="badge foil-${card.foil}">${card.foil}</span>` : ''}
+        ${card.quantity > 1 ? `<span class="badge qty-badge">x${card.quantity}</span>` : ''}
+      </div>
+    </div>`;
+  }).join('') || '<div class="empty">No matching cards</div>';
+  container.querySelectorAll('.card[data-uid]').forEach(el => {
+    imageObserver.observe(el.querySelector('.card-image-wrapper'));
+    el.onclick = () => {
+      const card = collection.find(c => c.uid === el.dataset.uid);
+      if (receivePicks.has(card.uid)) receivePicks.delete(card.uid); else receivePicks.set(card.uid, card);
+      el.classList.toggle('selected');
+      el.querySelector('.select-overlay').textContent = receivePicks.has(card.uid) ? '✓' : '+';
+      document.getElementById('receive-count').textContent = receivePicks.size;
+    };
+  });
+  document.getElementById('receive-count').textContent = receivePicks.size;
+}
+
+function receivingFromPicks() {
+  return [...receivePicks.values()].map(card => ({
+    name: card.name, set: card.setCode.toLowerCase(), setName: card.setName,
+    foil: card.foil !== 'normal', finish: card.foil, price: getScryPrice(card), qty: card.quantity,
+    scryfallId: card.scryfallId,
+    imageUrl: `https://cards.scryfall.io/small/front/${card.scryfallId[0]}/${card.scryfallId[1]}/${card.scryfallId}.jpg`,
+    fromOwner: card.owner, rowKey: card.rowKey, maxQty: card.quantity
+  }));
+}
+
 // === COMPLETE TRADE ===
 // Removes traded-away cards from the owner's collection and adds the received ones (binder "Trades")
 
@@ -497,6 +602,9 @@ function openCompleteTradeModal() {
     showNotification('Trade away cards from one owner at a time');
     return;
   }
+  const partner = receiving.find(c => c.fromOwner)?.fromOwner;
+  if (partner) return openOwnerTransferModal(giving, receiving, partner, givingOwners[0]);
+
   const owners = getCollectionOwners(collection);
   const defaultOwner = givingOwners[0] || document.getElementById('owner-filter')?.value || owners[0] || '';
 
@@ -563,12 +671,82 @@ function openCompleteTradeModal() {
   };
 }
 
+// Both sides are on the site: cards just change owner, so nothing is deleted or duplicated
+function openOwnerTransferModal(giving, receiving, partner, givingOwner) {
+  const owners = getCollectionOwners(collection).filter(o => o !== partner);
+  if (givingOwner === partner) { showNotification(`Those cards already belong to ${partner}`); return; }
+  const me = givingOwner || document.getElementById('owner-filter')?.value || owners[0] || '';
+
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="result-modal trade-complete-modal">
+      <h2>✅ Complete Trade</h2>
+      <label>Your collection
+        <select id="trade-owner" ${givingOwner ? 'disabled' : ''}>
+          ${owners.map(o => `<option value="${escapeAttr(o)}" ${o === me ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('')}
+        </select>
+      </label>
+      ${giving.length ? `<div>Moves to ${escapeHtml(partner)}:</div><ul>${giving.map(([uid, c]) =>
+        `<li>${getGiveQty(uid)}x ${escapeHtml(c.name)} (${escapeHtml(c.setCode)}${c.foil !== 'normal' ? ', ' + c.foil : ''})</li>`).join('')}</ul>` : ''}
+      ${receiving.length ? `<div>Moves from ${escapeHtml(partner)} to you:</div><ul>${receiving.map(c =>
+        `<li>${c.qty}x ${escapeHtml(c.name)} (${escapeHtml(c.set.toUpperCase())}${c.foil ? ', ' + (c.finish || 'foil') : ''})</li>`).join('')}</ul>` : ''}
+      <p class="collections-help">Only the owner changes. Price, condition and date added stay the same, and nothing is deleted or copied.
+        ${canPublish() ? 'Both collections are committed to GitHub.' : '⚠️ No GitHub token in this browser, so the change is only saved on this device.'}</p>
+      <div id="trade-complete-status" class="collections-status"></div>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn cancel" id="trade-complete-cancel">Cancel</button>
+        <button type="button" class="modal-btn confirm" id="trade-complete-confirm">Complete Trade</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  const close = () => modal.remove();
+  modal.querySelector('#trade-complete-cancel').onclick = close;
+  modal.onclick = e => { if (e.target === modal) close(); };
+
+  modal.querySelector('#trade-complete-confirm').onclick = async () => {
+    const btn = modal.querySelector('#trade-complete-confirm');
+    const status = modal.querySelector('#trade-complete-status');
+    const owner = modal.querySelector('#trade-owner').value;
+    if (!owner) { status.textContent = 'Pick your collection.'; return; }
+    btn.disabled = true;
+    status.className = 'collections-status';
+    status.textContent = 'Saving...';
+    try {
+      const result = await transferBetweenOwners(owner, partner,
+        giving.map(([uid, c]) => ({ rowKey: c.rowKey, qty: getGiveQty(uid) })),
+        receiving.map(c => ({ rowKey: c.rowKey, qty: c.qty })));
+      const missing = result.missing.reduce((s, m) => s + m.qty, 0);
+      status.className = 'collections-status ok';
+      status.textContent = `✓ ${result.movedAtoB} card(s) moved to ${partner} and ${result.movedBtoA} moved to ${owner}` +
+        (missing ? `. ${missing} card(s) were no longer in the collection.` : '.') +
+        (result.published ? '' : ' Saved in this browser only.');
+      btn.textContent = 'Done';
+      btn.disabled = false;
+      btn.onclick = () => { history.replaceState({}, '', location.pathname); location.reload(); };
+      modal.querySelector('#trade-complete-cancel').remove();
+    } catch (e) {
+      console.error(e);
+      status.className = 'collections-status error';
+      status.textContent = `❌ ${e.message}`;
+      btn.disabled = false;
+    }
+  };
+}
+
 document.getElementById('complete-trade').onclick = openCompleteTradeModal;
 
 // Navigation
-document.getElementById('next-step1').onclick = () => goToStep(2);
+document.getElementById('next-step1').onclick = () => { refreshTradeWithOptions(); goToStep(2); };
 document.getElementById('back-step2').onclick = () => goToStep(1);
 document.getElementById('next-step2').onclick = async () => {
+  if (getTradeWith()) {
+    if (!receivePicks.size) { showNotification('Pick the cards you are getting'); return; }
+    receivingCards = receivingFromPicks();
+    goToStep(3);
+    renderComparison();
+    return;
+  }
   const text = document.getElementById('receive-list').value.trim();
   if (!text) { alert('Please enter cards to receive'); return; }
   goToStep(3);
@@ -582,6 +760,9 @@ document.getElementById('new-trade').onclick = () => resetTrade();
 function resetTrade() {
   selectedCards.clear();
   giveQty.clear();
+  receivePicks.clear();
+  const tradeWith = document.getElementById('trade-with');
+  if (tradeWith && tradeWith.value) { tradeWith.value = ''; tradeWith.onchange?.(); }
   receivingCards = [];
   document.getElementById('receive-list').value = '';
   goToStep(1);

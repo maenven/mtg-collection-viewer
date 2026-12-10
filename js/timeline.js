@@ -74,18 +74,20 @@ function renderTimeline() {
             <span class="set-count">${set.cards.reduce((s, c) => s + c.quantity, 0)} cards</span>
             <span class="set-toggle">▼</span>
           </div>
-          <div class="set-cards">
-            ${set.cards.map(card => renderCardHTML(card)).join('')}
-          </div>
+          <div class="set-cards" data-set-key="${set.code}_${set.year}"></div>
         </div>
       `).join('')}
       </div>
     </div>
   `).join('');
   
-  // Load images and setup interactions
+  // Big collections freeze the page if every card is drawn at once, so draw each set as it scrolls into view
+  timelineSets = new Map(sortedSets.map(set => [`${set.code}_${set.year}`, set]));
   setupTimelineCards();
 }
+
+let timelineSets = new Map();
+let setObserver, timelineImageObserver;
 
 function formatDate(dateStr) {
   const date = new Date(dateStr);
@@ -94,16 +96,33 @@ function formatDate(dateStr) {
 
 function setupTimelineCards() {
   const container = document.getElementById('timeline');
-  
-  // Load images
-  container.querySelectorAll('.card[data-scryfall-id]').forEach(card => {
-    const img = card.querySelector('.card-image');
-    const id = card.dataset.scryfallId;
-    fetchCardImage(id, 'small').then(url => { if (url) img.src = url; });
-  });
-  
-  // Setup interactions (drag, click filters)
-  setupCardInteractions(container);
+  setObserver?.disconnect();
+  timelineImageObserver?.disconnect();
+
+  timelineImageObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      const card = entry.target;
+      timelineImageObserver.unobserve(card);
+      const img = card.querySelector('.card-image');
+      fetchCardImage(card.dataset.scryfallId, 'small').then(url => { if (url) img.src = url; });
+    });
+  }, { rootMargin: '300px' });
+
+  setObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      const holder = entry.target;
+      setObserver.unobserve(holder);
+      const set = timelineSets.get(holder.dataset.setKey);
+      if (!set) return;
+      holder.innerHTML = set.cards.map(card => renderCardHTML(card)).join('');
+      holder.querySelectorAll('.card[data-scryfall-id]').forEach(card => timelineImageObserver.observe(card));
+      setupCardInteractions(holder);
+    });
+  }, { rootMargin: '600px' });
+
+  container.querySelectorAll('.set-cards[data-set-key]').forEach(holder => setObserver.observe(holder));
 }
 
 async function onCollectionLoaded() {

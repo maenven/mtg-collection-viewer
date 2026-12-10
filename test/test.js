@@ -1972,6 +1972,30 @@ if (typeof parseCollectionCsv === 'function') {
     assertEquals(r.removed, 0);
   });
 
+  col.test('Owner-to-owner trade moves rows with all fields', () => {
+    const other = 'Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,ManaBox ID,Scryfall ID,Purchase price,Condition,Language,Signed\nLlanowar Elves,M19,Core Set 2019,314,normal,common,4,9,id-elf,0.25,near_mint,en,false\n';
+    const [sol] = parseCollectionCsv(SAMPLE_CSV, 'Ian');
+    const r = applyMove();
+    function applyMove() { return moveRowsBetweenCsv(SAMPLE_CSV, other, [{ rowKey: sol.rowKey, qty: 2 }]); }
+    assertEquals(r.moved, 2);
+    const ian = parseCollectionCsv(r.fromText, 'Ian').find(c => c.scryfallId === 'id-sol');
+    assertEquals(ian.quantity, 1);
+    const alex = parseCollectionCsv(r.toText, 'Alex').find(c => c.scryfallId === 'id-sol');
+    assertEquals(alex.quantity, 2);
+    assertEquals(alex.price, 1.5);
+    assertEquals(alex.collectorNumber, '263');
+    // Moving again merges into the same row instead of duplicating
+    const [sol2] = parseCollectionCsv(r.fromText, 'Ian').filter(c => c.scryfallId === 'id-sol');
+    const r2 = moveRowsBetweenCsv(r.fromText, r.toText, [{ rowKey: sol2.rowKey, qty: 1 }]);
+    assert(!parseCollectionCsv(r2.fromText, 'Ian').some(c => c.scryfallId === 'id-sol'), 'last copy left Ian');
+    const rows = parseCollectionCsv(r2.toText, 'Alex').filter(c => c.scryfallId === 'id-sol');
+    assertEquals(rows.length, 1);
+    assertEquals(rows[0].quantity, 3);
+    // Total copies across both owners never changes
+    const count = t => parseCollectionCsv(t).reduce((s, c) => s + c.quantity, 0);
+    assertEquals(count(r2.fromText) + count(r2.toText), count(SAMPLE_CSV) + count(other));
+  });
+
   col.test('CRLF files stay CRLF', () => {
     const crlf = SAMPLE_CSV.replace(/\n/g, '\r\n');
     const [sol] = parseCollectionCsv(crlf, 'Ian');
