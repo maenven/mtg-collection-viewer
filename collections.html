@@ -54,64 +54,58 @@
     <h1>Upload Collection</h1>
     <div class="stats">
       <span>Owners: <strong id="owner-count">0</strong></span>
-      <span>Cards: <strong id="total-cards">0</strong></span>
-      <span>Value: <strong id="total-value">$0.00</strong></span>
+      <span>Total Cards: <strong id="total-cards">0</strong></span>
+      <span>Total Value: <strong id="total-value">$0.00</strong></span>
     </div>
   </header>
 
-  <main class="collections-page">
-    <div id="publish-warning" class="collections-banner hidden">
-      ⚠️ No GitHub token is set in this browser, so uploads and trades are only saved on this device.
-      Add a token under <a href="#github-settings">GitHub publishing</a> to save them to the site for everyone.
+  <div class="upload-hero">
+    <form id="upload-form" class="upload-bar">
+      <div class="upload-pill upload-owner">
+        <span class="search-icon">👤</span>
+        <input type="text" id="upload-owner" list="owner-options" placeholder="Owner name" autocomplete="off" required>
+        <datalist id="owner-options"></datalist>
+      </div>
+      <label class="upload-pill upload-drop" id="upload-drop">
+        <span class="search-icon">📄</span>
+        <span id="upload-file-label">Choose or drop your ManaBox CSV</span>
+        <input type="file" id="upload-file" accept=".csv,text/csv">
+      </label>
+      <button type="submit" id="upload-submit" class="upload-go">⬆️ Upload</button>
+    </form>
+    <div class="upload-feedback">
+      <span id="upload-preview"></span>
+      <span id="upload-status" class="collections-status"></span>
     </div>
+    <div class="upload-links">
+      <button type="button" id="publish-chip" class="publish-chip">🔑 Checking GitHub token...</button>
+      <a href="upload-guide.html" class="publish-chip guide-chip">📖 Step-by-step guide</a>
+    </div>
+  </div>
 
-    <section class="collections-panel">
-      <h2>⬆️ Upload a ManaBox CSV</h2>
-      <p class="collections-help">In ManaBox, export your collection as a CSV file, then pick it here. Uploading for an owner who already exists replaces that owner's whole collection.</p>
-      <form id="upload-form" class="collections-form">
-        <label>Owner
-          <input type="text" id="upload-owner" list="owner-options" placeholder="e.g. Ian" autocomplete="off" required>
-          <datalist id="owner-options"></datalist>
-        </label>
-        <label>CSV file
-          <input type="file" id="upload-file" accept=".csv,text/csv" required>
-        </label>
-        <div id="upload-preview" class="collections-help"></div>
-        <button type="submit" id="upload-submit" class="trade-next-btn">Upload Collection</button>
-        <div id="upload-status" class="collections-status"></div>
+  <div class="collapsible-section">
+    <button type="button" class="section-toggle expanded" id="owners-toggle">👤 Owners <span class="toggle-icon">▶</span></button>
+    <div id="owners-content" class="owners-content">
+      <div id="owner-list" class="owner-grid"><div class="loading">Loading collections...</div></div>
+    </div>
+  </div>
+
+  <div class="collapsible-section" id="github-settings">
+    <button type="button" class="section-toggle" id="github-toggle">🔑 GitHub Token <span class="toggle-icon">▶</span></button>
+    <div id="github-content" class="github-content collapsed">
+      <p class="collections-help">Uploads and trades are saved by committing to the site's GitHub repository. Paste the token the site owner gave you, press Save, then Test. The token stays in this browser only.
+        <a href="upload-guide.html">How do I get a token?</a></p>
+      <form id="github-form" class="filters github-form">
+        <input type="password" id="gh-token" placeholder="🔑 Token (github_pat_...)" autocomplete="off">
+        <input type="text" id="gh-repo" placeholder="owner/repository" autocomplete="off" title="Repository">
+        <input type="text" id="gh-branch" placeholder="main" autocomplete="off" title="Branch">
+        <button type="submit" class="upload-go small">Save</button>
+        <button type="button" id="gh-test" class="clear-filters-btn">Test</button>
+        <button type="button" id="gh-forget" class="clear-filters-btn">Forget</button>
       </form>
-    </section>
-
-    <section class="collections-panel">
-      <h2>👤 Owners</h2>
-      <div id="owner-list" class="owner-list"><div class="loading">Loading collections...</div></div>
-    </section>
-
-    <section class="collections-panel" id="github-settings">
-      <h2>🔑 GitHub publishing</h2>
-      <p class="collections-help">The site is static, so changes are saved by committing to the repository. Each uploader needs a
-        <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained personal access token</a>
-        limited to this repository with <strong>Contents: Read and write</strong> permission. The token is kept only in this browser.
-        After a save, GitHub Pages takes a minute or two to redeploy; this browser shows the change right away.</p>
-      <form id="github-form" class="collections-form">
-        <label>Repository (owner/name)
-          <input type="text" id="gh-repo" placeholder="maenven/mtg-collection-viewer" autocomplete="off">
-        </label>
-        <label>Branch
-          <input type="text" id="gh-branch" placeholder="main" autocomplete="off">
-        </label>
-        <label>Token
-          <input type="password" id="gh-token" placeholder="github_pat_..." autocomplete="off">
-        </label>
-        <div class="collections-actions">
-          <button type="submit" class="trade-next-btn">Save</button>
-          <button type="button" id="gh-test" class="trade-back-btn">Test connection</button>
-          <button type="button" id="gh-forget" class="trade-back-btn">Forget token</button>
-        </div>
-        <div id="gh-status" class="collections-status"></div>
-      </form>
-    </section>
-  </main>
+      <div id="gh-status" class="collections-status center"></div>
+    </div>
+  </div>
 
   <script src="js/collections.js"></script>
   <script src="js/shared.js"></script>

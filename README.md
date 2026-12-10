@@ -210,7 +210,7 @@ Both Moxfield and ManaBox CSV exports are supported out of the box.
 
 ### Uploading Collections, Owners and Trades
 
-Open **⬆️ Upload Collection** (`collections.html`) from the menu:
+Open **⬆️ Upload Collection** (`collections.html`) from the menu. A step-by-step guide with pictures, for uploaders and for creating the token, is at `upload-guide.html`.
 
 - **Upload** a ManaBox CSV export and give it an **Owner** name. Each owner gets their own file (`data/collections/<owner>.csv`, listed in `data/collections.json`); `data/Collection.csv` is the original owner's file. Uploading again for the same owner replaces their collection.
 - When more than one owner exists, an **owner dropdown** appears next to the search bar on the collection views, an **Owner** sort option is added, cards show an owner badge, and `index.html?owner=Name` links straight to one person's cards.

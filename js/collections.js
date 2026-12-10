@@ -280,7 +280,7 @@ async function loadCollectionsIndex(latest = false) {
 
 // Returns [{ owner, file, text }] for every owner whose file could be read
 async function loadCollectionSources() {
-  const index = await loadCollectionsIndex(true); // freshest copy so parallel uploads don't clobber each other
+  const index = await loadCollectionsIndex();
   const sources = await Promise.all(index.collections.map(async entry => {
     let text = await readDataFile(entry.file);
     if (text === null && entry.file === 'data/Collection.csv') text = await readDataFile('data/collection.csv');
