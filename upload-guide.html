@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Upload Guide - MTG Collection Viewer</title>
+  <link rel="icon" href="images/favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="nav-menu">
+    <button type="button" class="menu-toggle" id="menu-toggle">☰</button>
+    <div class="menu-overlay" id="menu-overlay"></div>
+    <div class="menu-dropdown" id="menu-dropdown">
+      <div class="menu-header">MTG Collection</div>
+      <div class="menu-section">
+        <div class="menu-section-title">Views</div>
+        <a href="index.html" class="menu-item">⊞ Collection Explorer</a>
+        <a href="binder.html" class="menu-item">📖 Binder View</a>
+        <a href="carousel.html" class="menu-item">🎠 Carousel View</a>
+        <a href="timeline.html" class="menu-item">📅 Timeline View</a>
+      </div>
+      <div class="menu-section">
+        <div class="menu-section-title">Tools</div>
+        <a href="deck-checker.html" class="menu-item">🔍 Deck Checker</a>
+        <a href="trade-calculator.html" class="menu-item">⚖️ Trade Calculator</a>
+        <a href="trading-binder.html" class="menu-item">📖 Trading Binder</a>
+        <a href="wishlist.html" class="menu-item">💫 Wishlist</a>
+        <a href="collections.html" class="menu-item">⬆️ Upload Collection</a>
+        <a href="trivia.html" class="menu-item">🎯 Collection Trivia</a>
+        <a href="guess-card.html" class="menu-item">🎴 Guess the Card</a>
+        <a href="game-tracker.html" class="menu-item">🎮 Game Tracker</a>
+      </div>
+      <div class="menu-section">
+        <div class="menu-section-title">Theme</div>
+        <select id="theme-select" class="menu-theme-select">
+          <option value="">Dark (Default)</option>
+          <option value="azorius">Azorius</option>
+          <option value="dimir">Dimir</option>
+          <option value="rakdos">Rakdos</option>
+          <option value="gruul">Gruul</option>
+          <option value="selesnya">Selesnya</option>
+          <option value="orzhov">Orzhov</option>
+          <option value="izzet">Izzet</option>
+          <option value="golgari">Golgari</option>
+          <option value="boros">Boros</option>
+          <option value="simic">Simic</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <header>
+    <h1>Upload Guide</h1>
+    <div class="stats"><span>How to add your collection to the site</span></div>
+  </header>
+
+  <main class="guide">
+    <nav class="guide-toc">
+      <a href="#owners" class="publish-chip">👤 I'm uploading my collection</a>
+      <a href="#site-owner" class="publish-chip">🔑 I run the site and need to make a token</a>
+      <a href="#trades" class="publish-chip">⚖️ Recording a trade</a>
+      <a href="#faq" class="publish-chip">❓ Questions</a>
+    </nav>
+
+    <section class="guide-section" id="owners">
+      <h2>👤 Upload your collection</h2>
+      <p class="guide-lead">You need two things: a CSV export of your collection from ManaBox, and the <strong>upload token</strong> the site owner sent you. You only enter the token once per browser.</p>
+
+      <div class="guide-step">
+        <div class="guide-num">1</div>
+        <div class="guide-body">
+          <h3>Export your collection from ManaBox</h3>
+          <p>In the ManaBox app, open your collection, choose <strong>Export</strong>, and pick <strong>CSV</strong>. Save or send the file somewhere you can reach from the device you'll upload with (email it to yourself, or save it to Files or Drive).</p>
+          <p class="guide-tip">ManaBox has no way for other sites to read your collection directly, so the CSV export is how it gets here.</p>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="guide-num">2</div>
+        <div class="guide-body">
+          <h3>Open the Upload Collection page</h3>
+          <p>Tap the <strong>☰</strong> menu in the top-left corner of any page, then <strong>⬆️ Upload Collection</strong>.</p>
+          <figure class="guide-figure"><img src="images/guide/site-1-menu.png" width="249" height="502" alt="Site menu showing the Upload Collection link" loading="lazy"><figcaption>The site menu, with Upload Collection under Tools.</figcaption></figure>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="guide-num">3</div>
+        <div class="guide-body">
+          <h3>Paste your token (first time only)</h3>
+          <p>Open the <strong>🔑 GitHub Token</strong> section at the bottom. Paste the token into the first box. On the live site the repository box fills itself in. Press <strong>Save</strong>, then <strong>Test</strong>: you should see <em>"Connected"</em>.</p>
+          <figure class="guide-figure"><img src="images/guide/site-2-token.png" width="1160" height="201" alt="GitHub Token section with a token saved and a Connected message" loading="lazy"><figcaption>A saved token that passed the connection test.</figcaption></figure>
+          <p class="guide-tip">If the pill under the upload bar says <em>"No token: uploads stay in this browser"</em>, the token isn't saved yet, and your upload won't show up for anyone else.</p>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="guide-num">4</div>
+        <div class="guide-body">
+          <h3>Enter your name and choose the CSV</h3>
+          <p>Type your owner name, then tap the dashed box to pick your CSV (on a computer you can drag the file onto it). The page checks the file and shows how many cards it found.</p>
+          <figure class="guide-figure"><img src="images/guide/site-3-ready.png" width="1160" height="210" alt="Upload bar with owner name and file chosen" loading="lazy"><figcaption>Owner name filled in and a CSV ready to upload.</figcaption></figure>
+          <p class="guide-tip">Use the same name every time. Uploading again under your name replaces your old collection with the new file.</p>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="guide-num">5</div>
+        <div class="guide-body">
+          <h3>Press Upload</h3>
+          <p>You'll see a green confirmation. Your browser shows the new collection right away. Everyone else sees it after the site rebuilds, which usually takes a minute or two.</p>
+          <figure class="guide-figure"><img src="images/guide/site-4-done.png" width="1160" height="210" alt="Upload confirmation message" loading="lazy"><figcaption>The upload was saved to GitHub.</figcaption></figure>
+          <figure class="guide-figure"><img src="images/guide/site-5-owners.png" width="1120" height="190" alt="Owner cards for Ian and Alex" loading="lazy"><figcaption>Each person gets a card under Owners with their total value and card count.</figcaption></figure>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="guide-num">6</div>
+        <div class="guide-body">
+          <h3>See just your cards</h3>
+          <p>Press <strong>View cards</strong> on your owner card. Or, on any collection page, use the <strong>owner dropdown</strong> next to the search bar. <strong>Owner</strong> is also a sort option under Advanced Filters.</p>
+          <figure class="guide-figure"><img src="images/guide/site-6-filter.png" width="1200" height="385" alt="Collection page filtered to one owner" loading="lazy"><figcaption>The owner dropdown next to the search bar, filtered to one person.</figcaption></figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="guide-section" id="site-owner">
+      <h2>🔑 For the site owner: make an upload token</h2>
+      <p class="guide-lead">The site is a static GitHub Pages site, so uploads are saved by committing files to the repository. GitHub won't let friends make their own token for <em>your</em> repository, even if you add them as collaborators. So you create one token that can only change this repository's files, and send it to the people who upload.</p>
+      <p class="guide-tip">The pictures below are simplified sketches. GitHub's real page looks different, but the field names match.</p>
+
+      <div class="guide-step">
+        <div class="guide-num">1</div>
+        <div class="guide-body">
+          <h3>Start a new fine-grained token</h3>
+          <p>On GitHub: profile picture → <strong>Settings</strong> → <strong>Developer settings</strong> → <strong>Personal access tokens</strong> → <strong>Fine-grained tokens</strong> → <strong>Generate new token</strong>. Or go straight to <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">the new token page</a>.</p>
+          <figure class="guide-figure"><img src="images/guide/gh-1-generate.png" width="774" height="179" alt="Sketch of the Fine-grained tokens page" loading="lazy"><figcaption>Fine-grained tokens, then Generate new token.</figcaption></figure>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="guide-num">2</div>
+        <div class="guide-body">
+          <h3>Name it and limit it to this repository</h3>
+          <ul>
+            <li><strong>Token name:</strong> something like "MTG collection uploads".</li>
+            <li><strong>Expiration:</strong> 90 days is a good default. You'll make a new token when it runs out.</li>
+            <li><strong>Resource owner:</strong> your account.</li>
+            <li><strong>Repository access:</strong> <em>Only select repositories</em>, then choose <code>mtg-collection-viewer</code>.</li>
+          </ul>
+          <figure class="guide-figure"><img src="images/guide/gh-2-details.png" width="774" height="448" alt="Sketch of the token name, expiration and repository access fields" loading="lazy"><figcaption>Only select repositories → mtg-collection-viewer.</figcaption></figure>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="guide-num">3</div>
+        <div class="guide-body">
+          <h3>Give it Contents: Read and write, and nothing else</h3>
+          <p>Under <strong>Permissions → Repository permissions</strong>, set <strong>Contents</strong> to <strong>Read and write</strong>. GitHub adds <em>Metadata: Read-only</em> on its own. Leave everything else at No access, then press <strong>Generate token</strong>.</p>
+          <figure class="guide-figure"><img src="images/guide/gh-3-permissions.png" width="774" height="354" alt="Sketch of repository permissions with Contents set to Read and write" loading="lazy"><figcaption>Only Contents needs Read and write.</figcaption></figure>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="guide-num">4</div>
+        <div class="guide-body">
+          <h3>Copy it and share it privately</h3>
+          <p>GitHub shows the token (it starts with <code>github_pat_</code>) only once, so copy it right away. Send it to each person in a private message. Don't post it anywhere public, such as an issue, a group chat with strangers, or the repository itself.</p>
+          <figure class="guide-figure"><img src="images/guide/gh-4-copy.png" width="774" height="185" alt="Sketch of the new token with a copy button" loading="lazy"><figcaption>Copy the token now. GitHub only shows it once.</figcaption></figure>
+          <p class="guide-tip">Anyone with the token can change files in this repository (only this one), so only share it with people you trust. If it leaks, or someone shouldn't upload anymore, delete the token on the same GitHub page and send a new one to everyone else.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="guide-section" id="trades">
+      <h2>⚖️ Recording a trade</h2>
+      <div class="guide-step">
+        <div class="guide-num">✓</div>
+        <div class="guide-body">
+          <p>In the <strong>Trade Calculator</strong>: pick the cards you're giving (use the owner dropdown to show only your cards), enter the cards you're getting, then press <strong>✅ Complete Trade</strong> on the Compare step. The cards you gave are removed from your collection, and the cards you got are added to a binder called <strong>Trades</strong>. This needs the same token as uploading.</p>
+          <figure class="guide-figure"><img src="images/guide/site-7-trade.png" width="560" height="404" alt="Complete Trade dialog listing cards removed and added" loading="lazy"><figcaption>The Complete Trade check before anything is saved.</figcaption></figure>
+          <p class="guide-tip">A fresh ManaBox upload replaces everything, including trades recorded here. Record the trade in ManaBox too, or upload a new export after trading.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="guide-section" id="faq">
+      <h2>❓ Questions</h2>
+      <details class="guide-faq"><summary>I uploaded but other people can't see it.</summary>
+        <p>Give the site a couple of minutes to rebuild. If it still isn't there, check that the pill under the upload bar is green ("Saving to GitHub"). A yellow "No token" pill means the upload was only saved in your browser.</p></details>
+      <details class="guide-faq"><summary>"GitHub token is invalid or expired."</summary>
+        <p>The token was mistyped, deleted, or has expired. Ask the site owner for a new one, paste it, then Save and Test.</p></details>
+      <details class="guide-faq"><summary>"Check the token has Contents: read and write on this repo."</summary>
+        <p>The token exists but can't write to this repository. The site owner needs to edit the token: set Repository access to this repository and Contents to Read and write.</p></details>
+      <details class="guide-faq"><summary>Is my token safe in the browser?</summary>
+        <p>It's stored only in this browser's local storage and sent only to GitHub. Press Forget on the Upload Collection page to remove it, for example on a shared computer.</p></details>
+      <details class="guide-faq"><summary>How do I remove my collection?</summary>
+        <p>On the Upload Collection page, press 🗑 on your owner card.</p></details>
+    </section>
+
+    <div class="guide-cta"><a href="collections.html" class="upload-go">⬆️ Go to Upload Collection</a></div>
+  </main>
+
+  <script src="js/collections.js"></script>
+  <script src="js/shared.js"></script>
+</body>
+</html>

@@ -48,6 +48,18 @@ async function cacheCardData(scryfallId, data) {
   tx.objectStore('images').put({ id: `card_${scryfallId}`, data, timestamp: Date.now() });
 }
 
+// One transaction per Scryfall batch so the cache is written before the page can be closed
+async function cacheCardDataBatch(entries) {
+  if (!entries.length) return;
+  await dbPromise;
+  await new Promise(resolve => {
+    const tx = db.transaction('images', 'readwrite');
+    const store = tx.objectStore('images');
+    entries.forEach(([id, data]) => store.put({ id: `card_${id}`, data, timestamp: Date.now() }));
+    tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+  });
+}
+
 async function cacheFullCardData(scryfallId, data) {
   // Cache to detail page DB (mtg-detail-cache)
   const req = indexedDB.open('mtg-detail-cache', 1);
@@ -59,84 +71,130 @@ async function cacheFullCardData(scryfallId, data) {
   };
 }
 
-async function loadFullCardData(onProgress, forceRefresh = false) {
-  const uncachedIds = [];
-  
-  // Check which cards need fetching
+// Read every cached Scryfall summary in one pass (one transaction instead of one per card)
+async function getAllCachedCardData() {
+  await dbPromise;
+  return new Promise(resolve => {
+    const map = new Map();
+    const tx = db.transaction('images', 'readonly');
+    const req = tx.objectStore('images').openCursor(IDBKeyRange.bound('card_', 'card_\uffff'));
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) return resolve(map);
+      if (cursor.value?.data) map.set(cursor.key.slice(5), cursor.value.data);
+      cursor.continue();
+    };
+    req.onerror = () => resolve(map);
+  });
+}
+
+// Copy cached Scryfall data onto every row; returns the ids that still have none
+async function applyCachedCardData() {
+  const cached = await getAllCachedCardData();
+  const missing = new Set();
   for (const card of collection) {
-    if (forceRefresh) {
-      uncachedIds.push(card.scryfallId);
-    } else {
-      const cached = await getCardData(card.scryfallId);
-      if (!cached) {
-        uncachedIds.push(card.scryfallId);
-      } else {
-        Object.assign(card, cached);
-      }
-    }
+    const data = cached.get(card.scryfallId);
+    if (data) Object.assign(card, data);
+    else missing.add(card.scryfallId);
   }
-  
-  if (uncachedIds.length === 0) {
-    return true;
+  return [...missing];
+}
+
+function extractCardData(cardData) {
+  return {
+    type_line: cardData.type_line || cardData.card_faces?.map(f => f.type_line).join(' // ') || '',
+    mana_cost: cardData.mana_cost ?? cardData.card_faces?.[0]?.mana_cost ?? '',
+    cmc: cardData.cmc ?? 0,
+    colors: cardData.colors || cardData.card_faces?.[0]?.colors || [],
+    color_identity: cardData.color_identity || [],
+    keywords: cardData.keywords || [],
+    reserved: cardData.reserved || false,
+    scryfallPrices: cardData.prices || null,
+    released_at: cardData.released_at || null,
+    oracle_id: cardData.oracle_id || cardData.card_faces?.[0]?.oracle_id || null
+  };
+}
+
+async function fetchScryfallBatch(ids) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const response = await fetch('https://api.scryfall.com/cards/collection', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifiers: ids.map(id => ({ id })) })
+    });
+    if (response.ok) return response.json();
+    // Scryfall asks clients to back off when rate limited
+    if (response.status === 429 || response.status >= 500) await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+    else return null;
   }
+  return null;
+}
+
+async function loadFullCardData(onProgress, forceRefresh = false) {
+  const missing = await applyCachedCardData();
+  const ids = forceRefresh ? [...new Set(collection.map(c => c.scryfallId))] : missing;
+  if (ids.length === 0) return true;
   
-  // Batch fetch in groups of 75
-  const batches = [];
-  for (let i = 0; i < uncachedIds.length; i += 75) {
-    batches.push(uncachedIds.slice(i, i + 75));
+  // Several rows (binders, owners, finishes) can share one Scryfall ID
+  const rowsById = new Map();
+  for (const card of collection) {
+    if (!rowsById.has(card.scryfallId)) rowsById.set(card.scryfallId, []);
+    rowsById.get(card.scryfallId).push(card);
   }
   
   let fetched = 0;
-  for (const batch of batches) {
+  for (let i = 0; i < ids.length; i += 75) {
+    const batch = ids.slice(i, i + 75);
     try {
-      const response = await fetch('https://api.scryfall.com/cards/collection', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifiers: batch.map(id => ({ id })) })
-      });
-      
-      if (!response.ok) continue;
-      const data = await response.json();
-      
-      for (const cardData of data.data) {
-        const extracted = {
-          type_line: cardData.type_line,
-          mana_cost: cardData.mana_cost,
-          cmc: cardData.cmc,
-          colors: cardData.colors || cardData.card_faces?.[0]?.colors || [],
-          color_identity: cardData.color_identity || [],
-          keywords: cardData.keywords || [],
-          reserved: cardData.reserved || false,
-          scryfallPrices: cardData.prices || null,
-          released_at: cardData.released_at || null,
-          oracle_id: cardData.oracle_id || null
-        };
-        
-        await cacheCardData(cardData.id, extracted);
-        
-        // Also cache full data for detail page
-        await cacheFullCardData(cardData.id, cardData);
-        
-        // Apply to collection
-        const card = collection.find(c => c.scryfallId === cardData.id);
-        if (card) Object.assign(card, extracted);
+      const data = await fetchScryfallBatch(batch);
+      const entries = [];
+      for (const cardData of data?.data || []) {
+        const extracted = extractCardData(cardData);
+        entries.push([cardData.id, extracted]);
+        cacheFullCardData(cardData.id, cardData);
+        (rowsById.get(cardData.id) || []).forEach(card => Object.assign(card, extracted));
       }
-      
-      fetched += batch.length;
-      if (onProgress) onProgress(fetched, uncachedIds.length);
-      
-      // Rate limit
-      await new Promise(r => setTimeout(r, 100));
+      await cacheCardDataBatch(entries);
     } catch (e) {
       console.error('Batch fetch error:', e);
     }
+    fetched += batch.length;
+    if (onProgress) onProgress(fetched, ids.length);
+    await new Promise(r => setTimeout(r, 100)); // Scryfall rate limit
   }
   
   return true;
 }
 
 function isFullDataLoaded() {
-  return collection.length > 0 && collection[0].type_line !== undefined;
+  if (!collection.length) return false;
+  const loaded = collection.filter(c => c.type_line !== undefined).length;
+  return loaded >= collection.length * 0.95;
+}
+
+// Type, color and mana value filters need Scryfall data, so fetch whatever isn't cached yet
+let autoLoadRunning = false;
+async function autoLoadMissingCardData() {
+  if (autoLoadRunning || !collection.length) return;
+  autoLoadRunning = true;
+  const missing = await applyCachedCardData();
+  if (missing.length) {
+    const pill = document.createElement('div');
+    pill.className = 'data-load-pill';
+    pill.textContent = 'Loading card details for filters... 0%';
+    document.body.appendChild(pill);
+    await loadFullCardData((done, total) => {
+      pill.textContent = `Loading card details for filters... ${Math.round(done / total * 100)}%`;
+    });
+    pill.textContent = '✓ Card details loaded';
+    setTimeout(() => pill.remove(), 2000);
+  }
+  autoLoadRunning = false;
+  populateKeywordFilter();
+  if (typeof updatePriceSourceState === 'function') updatePriceSourceState();
+  if (typeof updateLoadButton === 'function') updateLoadButton();
+  if (typeof onFiltersApplied === 'function') applyFilters();
+  if (missing.length && typeof renderCharts === 'function') renderCharts();
 }
 
 function getMainType(typeLine) {
@@ -164,7 +222,7 @@ function renderCardHTML(card, nameCounts = {}) {
       </div>
       <div class="card-header">
         <div class="card-name">${card.name}</div>
-        <div class="card-value">${formatPrice(getCardPrice(card) * card.quantity, getCardCurrency(card))}</div>
+        <div class="card-value" title="Price per copy">${formatPrice(getCardPrice(card), getCardCurrency(card))}</div>
       </div>
       <div class="card-set clickable" data-filter="set" data-value="${card.setName}"><img src="${setIcon}" class="set-icon" alt="${card.setCode}" onerror="this.src='${fallbackIcon}'">${card.setName}</div>
 <div class="card-details">
@@ -254,7 +312,11 @@ function setupCardInteractions(container) {
       else if (filter === 'type') document.getElementById('type-filter').value = value;
       else if (filter === 'keyword') document.getElementById('keyword-filter').value = value;
       else if (filter === 'set') document.getElementById('set-filter').value = value;
-      else if (filter === 'cmc') window.cmcFilter = parseInt(value);
+      else if (filter === 'cmc') {
+        window.cmcFilter = Math.min(6, parseInt(value));
+        const cmcSelect = document.getElementById('cmc-filter');
+        if (cmcSelect) cmcSelect.value = String(window.cmcFilter);
+      }
       else if (filter === 'reserved') document.getElementById('reserved-filter').value = value;
       else if (filter === 'binder') window.binderFilter = value;
       else if (filter === 'owner' && document.getElementById('owner-filter')) document.getElementById('owner-filter').value = value;
@@ -455,10 +517,7 @@ async function loadCollection() {
   setupPriceSlider();
   
   // Load cached full data if available
-  for (const card of collection) {
-    const cached = await getCardData(card.scryfallId);
-    if (cached) Object.assign(card, cached);
-  }
+  await applyCachedCardData();
   
   populateOwnerFilter();
   filteredCollection = collection.filter(matchesOwnerFilter);
@@ -475,13 +534,15 @@ async function loadCollection() {
     onCollectionLoaded();
   }
   
+  autoLoadMissingCardData();
+  
   return collection;
 }
 
 // === OWNERS ===
 
 function compareCards(a, b, sort) {
-  const byPrice = (getCardPrice(b) * b.quantity) - (getCardPrice(a) * a.quantity);
+  const byPrice = getCardPrice(b) - getCardPrice(a); // single-copy price
   switch(sort) {
     case 'name': return a.name.localeCompare(b.name);
     case 'rarity': return b.rarity.localeCompare(a.rarity);
@@ -578,7 +639,8 @@ function applyFilters() {
   const binderTypeFilter = document.getElementById('binder-type-filter')?.value || '';
   const sort = document.getElementById('sort')?.value || 'price-desc';
   const [priceMin, priceMax] = priceSlider ? priceSlider.get().map(Number) : [0, maxPriceValue];
-  const cmcFilter = window.cmcFilter;
+  const cmcSelect = document.getElementById('cmc-filter');
+  const cmcFilter = cmcSelect ? (cmcSelect.value === '' ? undefined : parseInt(cmcSelect.value)) : window.cmcFilter;
   
   // Get selected color identity
   const colorIdentityChecks = document.querySelectorAll('.color-checkboxes input:checked');
@@ -687,6 +749,7 @@ document.getElementById('sort')?.addEventListener('change', applyFilters);
 document.getElementById('type-filter')?.addEventListener('change', applyFilters);
 document.getElementById('subtype-filter')?.addEventListener('input', applyFilters);
 document.getElementById('color-filter')?.addEventListener('change', applyFilters);
+document.getElementById('cmc-filter')?.addEventListener('change', applyFilters);
 document.getElementById('keyword-filter')?.addEventListener('change', applyFilters);
 document.getElementById('reserved-filter')?.addEventListener('change', applyFilters);
 document.getElementById('duplicates-filter')?.addEventListener('change', applyFilters);
@@ -701,6 +764,7 @@ document.getElementById('clear-filters')?.addEventListener('click', () => {
   document.getElementById('foil-filter').value = '';
   document.getElementById('type-filter') && (document.getElementById('type-filter').value = '');
   document.getElementById('color-filter') && (document.getElementById('color-filter').value = '');
+  document.getElementById('cmc-filter') && (document.getElementById('cmc-filter').value = '');
   document.getElementById('keyword-filter') && (document.getElementById('keyword-filter').value = '');
   document.getElementById('reserved-filter') && (document.getElementById('reserved-filter').value = '');
   document.getElementById('duplicates-filter') && (document.getElementById('duplicates-filter').value = '');

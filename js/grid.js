@@ -190,6 +190,8 @@ function renderCharts() {
     });
     createChart('cmc-chart', cmcCounts, 'bar', v => {
       window.cmcFilter = v === '6+' ? 6 : parseInt(v);
+      const cmcSelect = document.getElementById('cmc-filter');
+      if (cmcSelect) cmcSelect.value = String(window.cmcFilter);
       applyFilters();
     });
     

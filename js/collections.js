@@ -203,6 +203,76 @@ function applyTradeToCsv(text, giving, receiving, now = new Date()) {
   return { text: out.join(newline) + (endsWithNewline ? newline : ''), removed, added, missing };
 }
 
+// Editable view of a CSV that rewrites only the rows it changes
+function openCsvForEdit(text) {
+  const rows = parseCsvRows(text);
+  if (!rows.length) throw new Error('Collection file is empty');
+  const header = rows[0];
+  const headersLower = header.map(h => h.trim().toLowerCase());
+  const col = mapCsvColumns(header);
+  const originalLines = splitCsvRecords(text);
+  const body = rows.slice(1).map((parts, i) => ({ parts, card: rowToCard(parts, col, ''), changed: false, removed: false, line: originalLines[i + 1] }));
+  return {
+    header, headersLower, col, body,
+    setQuantity(row, qty) {
+      row.card.quantity = qty;
+      if (qty <= 0) row.removed = true;
+      else { if (col.quantity >= 0) row.parts[col.quantity] = String(qty); row.changed = true; }
+    },
+    // Field values keyed by lower-case header name, so rows can move between files with different columns
+    rowFields(row) {
+      const out = {};
+      headersLower.forEach((h, i) => { out[h] = row.parts[i] ?? ''; });
+      return out;
+    },
+    addRow(fields) {
+      const parts = headersLower.map(h => fields[h] ?? '');
+      const row = { parts, card: rowToCard(parts, col, ''), changed: true, removed: false };
+      body.push(row);
+      return row;
+    },
+    serialize() {
+      const newline = text.includes('\r\n') ? '\r\n' : '\n';
+      const out = [originalLines[0]];
+      for (const row of body) if (!row.removed) out.push(row.changed || row.line === undefined ? csvLine(row.parts) : row.line);
+      return out.join(newline) + (/\r?\n$/.test(text) ? newline : '');
+    }
+  };
+}
+
+// Move rows from one owner's CSV to another's, keeping every field (price, condition, date added).
+// items: [{ rowKey, qty }]. Quantities merge into an identical row the receiver already has.
+function moveRowsBetweenCsv(fromText, toText, items) {
+  const from = openCsvForEdit(fromText);
+  const to = openCsvForEdit(toText);
+  const missing = [];
+  let moved = 0;
+  for (const item of items) {
+    let left = item.qty;
+    for (const row of from.body) {
+      if (left <= 0) break;
+      if (row.removed || rowKey(row.card) !== item.rowKey) continue;
+      const take = Math.min(left, row.card.quantity);
+      const fields = from.rowFields(row);
+      from.setQuantity(row, row.card.quantity - take);
+      left -= take;
+      moved += take;
+      delete fields.owner;
+      // The receiving file may lack some columns (e.g. binder), so compare keys as that file sees them
+      const destKey = rowKey(rowToCard(to.headersLower.map(h => fields[h] ?? ''), to.col, ''));
+      const existing = to.body.find(r => !r.removed && rowKey(r.card) === destKey);
+      if (existing) to.setQuantity(existing, existing.card.quantity + take);
+      else {
+        fields.quantity = String(take);
+        fields.count = String(take);
+        to.addRow(fields);
+      }
+    }
+    if (left > 0) missing.push({ rowKey: item.rowKey, qty: left });
+  }
+  return { fromText: from.serialize(), toText: to.serialize(), moved, missing };
+}
+
 // Split CSV text into raw record strings (respecting quoted newlines), skipping blank lines
 function splitCsvRecords(text) {
   const records = [];
@@ -280,7 +350,7 @@ async function loadCollectionsIndex(latest = false) {
 
 // Returns [{ owner, file, text }] for every owner whose file could be read
 async function loadCollectionSources() {
-  const index = await loadCollectionsIndex(true); // freshest copy so parallel uploads don't clobber each other
+  const index = await loadCollectionsIndex();
   const sources = await Promise.all(index.collections.map(async entry => {
     let text = await readDataFile(entry.file);
     if (text === null && entry.file === 'data/Collection.csv') text = await readDataFile('data/collection.csv');
@@ -451,4 +521,26 @@ async function discardLocalChanges() {
   const files = await listLocalFiles();
   await Promise.all(files.filter(f => !f.published).map(f => deleteLocalFile(f.path)));
   return files.filter(f => !f.published).length;
+}
+
+// Trade between two owners on the site: cards change owner, nothing is deleted or duplicated
+async function transferBetweenOwners(ownerA, ownerB, aToB, bToA) {
+  const index = await loadCollectionsIndex(true);
+  const entryA = index.collections.find(c => c.owner === ownerA);
+  const entryB = index.collections.find(c => c.owner === ownerB);
+  if (!entryA || !entryB) throw new Error('Both owners need a collection on the site.');
+  if (entryA.file === entryB.file) throw new Error('Pick two different owners.');
+  let textA = await readLatest(entryA.file);
+  let textB = await readLatest(entryB.file);
+  if (textA === null || textB === null) throw new Error('Could not read both collection files.');
+
+  const first = moveRowsBetweenCsv(textA, textB, aToB);
+  const second = moveRowsBetweenCsv(first.toText, first.fromText, bToA);
+  textB = second.fromText;
+  textA = second.toText;
+
+  const message = `Trade: ${ownerA} gave ${first.moved}, ${ownerB} gave ${second.moved} cards`;
+  const savedA = await saveDataFile(entryA.file, textA, message);
+  await saveDataFile(entryB.file, textB, message);
+  return { movedAtoB: first.moved, movedBtoA: second.moved, missing: [...first.missing, ...second.missing], published: savedA.published };
 }
