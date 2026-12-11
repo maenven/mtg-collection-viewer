@@ -3270,3 +3270,17 @@ h1 {
 .receive-search { max-width: 600px; margin: 10px auto; }
 .receive-search input { padding: 12px 20px 12px 50px; font-size: 1rem; }
 #receive-owner.hidden, #receive-typed.hidden, .trade-with.hidden { display: none; }
+
+/* Sign-in screen */
+.signin-gate { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,0.85); backdrop-filter: blur(6px); }
+.signin-box { width: 100%; max-width: 420px; background: var(--bg-secondary); border: 1px solid var(--bg-tertiary); border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 14px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
+.signin-box h2 { margin: 0; color: var(--text-primary); font-size: 1.3rem; }
+.signin-box p { margin: 0; color: var(--text-secondary); line-height: 1.5; font-size: 0.95rem; }
+.signin-box input { padding: 12px 14px; border-radius: 8px; border: 1px solid var(--bg-tertiary); background: var(--bg-primary); color: var(--text-primary); font-size: 1rem; }
+.account-email { cursor: default; font-size: 0.85rem; color: var(--text-secondary); word-break: break-all; }
+#account-signout { width: 100%; text-align: left; background: none; border: none; font: inherit; }
+.account-content { padding-top: 15px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.account-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: center; }
+.owner-link { font-size: 0.8rem; color: var(--text-secondary); display: flex; gap: 6px; align-items: center; }
+.owner-link select { flex: 1; min-width: 0; padding: 3px 6px; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--bg-tertiary); border-radius: 4px; font-size: 0.8rem; }
+.signin-box .upload-go { padding: 12px 20px; min-height: 0; font-size: 1rem; }

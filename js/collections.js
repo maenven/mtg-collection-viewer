@@ -1,10 +1,12 @@
-// Collection storage: multiple owners, CSV uploads, trade edits, GitHub publishing.
+// Collection storage: multiple owners, CSV uploads and trades, saved in Supabase behind sign-in.
 // No DOM access at load time so any page (and the test runner) can include it.
 
-const COLLECTIONS_INDEX = 'data/collections.json';
-const DEFAULT_COLLECTIONS = { collections: [{ owner: 'Ian', file: 'data/Collection.csv' }] };
-const PUBLISHED_OVERRIDE_TTL = 30 * 60 * 1000; // Pages usually redeploys within a few minutes
+// The publishable key is public by design: the database's row-level security decides who sees what.
+const SUPABASE_URL = 'https://wxtjjjztijkmhkgvijoy.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_qBcPL7wrcejVXoUcQZ84kg_rwfmMr1m';
 const TRADE_BINDER_NAME = 'Trades';
+const UPLOAD_CHUNK_ROWS = 2000;
+const CARD_PAGE_ROWS = 1000;
 
 // === CSV HELPERS ===
 
@@ -290,257 +292,357 @@ function splitCsvRecords(text) {
   return records;
 }
 
-// === LOCAL COPIES (IndexedDB) ===
-// Every save lands here first so the site updates right away, before GitHub Pages redeploys.
+// === SUPABASE ===
 
-const localFilesDb = typeof indexedDB === 'undefined' ? null : new Promise((resolve, reject) => {
-  const req = indexedDB.open('mtg-collections', 1);
-  req.onupgradeneeded = e => e.target.result.createObjectStore('files', { keyPath: 'path' });
-  req.onsuccess = () => resolve(req.result);
-  req.onerror = () => reject(req.error);
-});
+let supabaseClient = null;
+function getSupabase() {
+  if (!supabaseClient) {
+    if (typeof supabase === 'undefined' || !supabase.createClient) throw new Error('Could not load the sign-in library. Check your connection and reload.');
+    supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
+    });
+  }
+  return supabaseClient;
+}
 
-async function localFileOp(mode, fn) {
-  const db = await localFilesDb;
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('files', mode);
-    const req = fn(tx.objectStore('files'));
-    tx.oncomplete = () => resolve(req?.result);
-    tx.onerror = () => reject(tx.error);
+function dbCheck({ data, error }) {
+  if (error) throw new Error(error.message || 'The database refused the request.');
+  return data;
+}
+
+// Card rows as stored in the database, keyed like the ManaBox CSV columns
+const DB_COLUMNS = {
+  binder_name: 'Binder Name', binder_type: 'Binder Type', name: 'Name', set_code: 'Set code', set_name: 'Set name',
+  collector_number: 'Collector number', foil: 'Foil', rarity: 'Rarity', quantity: 'Quantity', manabox_id: 'ManaBox ID',
+  scryfall_id: 'Scryfall ID', purchase_price: 'Purchase price', misprint: 'Misprint', altered: 'Altered',
+  condition: 'Condition', language: 'Language', purchase_price_currency: 'Purchase price currency', added: 'Added'
+};
+const DB_FIELD_FOR_CSV = {
+  binder_name: 'binderName', binder_type: 'binderType', name: 'name', set_code: 'setCode', set_name: 'setName',
+  collector_number: 'collectorNumber', foil: 'foil', rarity: 'rarity', quantity: 'quantity', manabox_id: 'manaboxId',
+  scryfall_id: 'scryfallId', purchase_price: 'price', misprint: 'misprint', altered: 'altered', condition: 'condition',
+  language: 'language', purchase_price_currency: 'currency', added: 'added'
+};
+
+// CSV text -> rows for the database, keeping every ManaBox column as written
+function csvToDbRows(text) {
+  const rows = parseCsvRows(text || '');
+  if (!rows.length) return [];
+  const col = mapCsvColumns(rows[0]);
+  return rows.slice(1).map(parts => {
+    const row = {};
+    for (const [dbKey, csvKey] of Object.entries(DB_FIELD_FOR_CSV)) {
+      row[dbKey] = col[csvKey] >= 0 ? (parts[col[csvKey]] || '').trim() : '';
+    }
+    row.quantity = parseInt(row.quantity) || 1;
+    row.foil = row.foil || 'normal';
+    return row;
+  }).filter(r => r.name && r.scryfall_id);
+}
+
+// Database rows -> ManaBox-style CSV, for downloads
+function dbRowsToCsv(rows) {
+  const keys = Object.keys(DB_COLUMNS);
+  return [csvLine(keys.map(k => DB_COLUMNS[k])), ...rows.map(r => csvLine(keys.map(k => r[k])))].join('\n') + '\n';
+}
+
+// Database row -> the card object every page uses
+function dbRowToCard(row, owner) {
+  const card = {
+    id: row.id,
+    owner: owner || '',
+    name: row.name,
+    setCode: row.set_code,
+    setName: row.set_name,
+    binderName: row.binder_name,
+    binderType: row.binder_type,
+    collectorNumber: row.collector_number,
+    foil: row.foil || 'normal',
+    rarity: row.rarity || 'common',
+    quantity: row.quantity || 1,
+    scryfallId: row.scryfall_id,
+    price: parseFloat(row.purchase_price) || 0,
+    condition: row.condition,
+    language: row.language,
+    currency: row.purchase_price_currency || 'USD',
+    sourceFile: `collection:${row.collection_id}`,
+    uid: `card:${row.id}`
+  };
+  card.rowKey = rowKey(card);
+  return card;
+}
+
+// === SIGN-IN ===
+
+let memberPromise = null;
+
+// { user, email, isAdmin, isMember } for the signed-in person, or null when signed out
+function getCurrentMember(fresh = false) {
+  if (!memberPromise || fresh) {
+    memberPromise = (async () => {
+      const sb = getSupabase();
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return null;
+      const { data } = await sb.from('members').select('user_id, email, display_name, is_admin').eq('user_id', session.user.id).maybeSingle();
+      return { user: session.user, email: session.user.email, isAdmin: !!data?.is_admin, isMember: !!data };
+    })().catch(e => { memberPromise = null; throw e; });
+  }
+  return memberPromise;
+}
+
+async function sendSignInLink(email) {
+  const redirect = location.href.split('#')[0];
+  dbCheck(await getSupabase().auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false, emailRedirectTo: redirect } }));
+}
+
+async function signOut() {
+  await getSupabase().auth.signOut();
+  memberPromise = null;
+  location.reload();
+}
+
+// Returns the member, or shows the sign-in screen and returns null
+async function requireMember() {
+  let me = null;
+  try { me = await getCurrentMember(); }
+  catch (e) { console.error(e); showSignInGate(e.message); return null; }
+  if (!me || !me.isMember) { showSignInGate(me ? 'not-invited' : ''); return null; }
+  addAccountMenu(me);
+  return me;
+}
+
+function showSignInGate(reason = '') {
+  if (typeof document === 'undefined' || document.getElementById('signin-gate')) return;
+  if (document.body?.dataset.publicPage !== undefined) return;
+  const gate = document.createElement('div');
+  gate.id = 'signin-gate';
+  gate.className = 'signin-gate';
+  const notInvited = reason === 'not-invited';
+  gate.innerHTML = `
+    <form class="signin-box" id="signin-form">
+      <h2>🔒 Sign in to see the collection</h2>
+      ${notInvited
+        ? `<p>This email hasn't been invited yet. Ask the site owner to invite you, then sign in again.</p>
+           <button type="button" class="upload-go" id="signin-out">Sign out</button>`
+        : `<p>Enter the email you were invited with. We'll send you a link that signs you in on this browser.</p>
+           <input type="email" id="signin-email" placeholder="you@example.com" autocomplete="email" required>
+           <button type="submit" class="upload-go" id="signin-send">Email me a sign-in link</button>`}
+      <div class="collections-status" id="signin-status">${reason && !notInvited ? `❌ ${escapeGateText(reason)}` : ''}</div>
+    </form>`;
+  document.body.appendChild(gate);
+  gate.querySelector('#signin-out')?.addEventListener('click', signOut);
+  gate.querySelector('#signin-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const status = gate.querySelector('#signin-status');
+    const btn = gate.querySelector('#signin-send');
+    if (!btn) return;
+    btn.disabled = true;
+    status.className = 'collections-status';
+    status.textContent = 'Sending...';
+    try {
+      await sendSignInLink(gate.querySelector('#signin-email').value);
+      status.className = 'collections-status ok';
+      status.textContent = '✓ Check your email and open the link on this device.';
+    } catch (err) {
+      status.className = 'collections-status error';
+      status.textContent = /signups? not allowed|not found|otp_disabled/i.test(err.message)
+        ? "❌ That email hasn't been invited. Ask the site owner for an invite."
+        : `❌ ${err.message}`;
+    } finally {
+      btn.disabled = false;
+    }
   });
 }
 
-const getLocalFile = path => localFileOp('readonly', s => s.get(path)).catch(() => null);
-const putLocalFile = (path, text, published) => localFileOp('readwrite', s => s.put({ path, text, published, savedAt: Date.now() }));
-const deleteLocalFile = path => localFileOp('readwrite', s => s.delete(path)).catch(() => {});
-const listLocalFiles = () => localFileOp('readonly', s => s.getAll()).catch(() => []);
+function escapeGateText(text) {
+  return String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
 
-const sameText = (a, b) => (a || '').replace(/\r/g, '').trim() === (b || '').replace(/\r/g, '').trim();
+// "Signed in as ... / Sign out" at the bottom of the ☰ menu
+function addAccountMenu(me) {
+  if (typeof document === 'undefined') return;
+  const menu = document.getElementById('menu-dropdown');
+  if (!menu || document.getElementById('account-menu')) return;
+  const section = document.createElement('div');
+  section.className = 'menu-section';
+  section.id = 'account-menu';
+  section.innerHTML = `<div class="menu-section-title">Account</div>
+    <div class="menu-item account-email">${escapeGateText(me.email || '')}${me.isAdmin ? ' (admin)' : ''}</div>
+    <button type="button" class="menu-item" id="account-signout">🚪 Sign out</button>`;
+  menu.appendChild(section);
+  section.querySelector('#account-signout').addEventListener('click', signOut);
+}
 
-// Read a data file: a local copy wins until the deployed site catches up with it
-async function readDataFile(path) {
-  let deployed = null;
-  try {
-    const res = await fetch(`${path}?t=${Date.now()}`, { cache: 'no-store' });
-    if (res.ok) deployed = await res.text();
-  } catch (e) { /* offline or missing */ }
+// The old GitHub-based version kept copies of files in this browser; they are no longer used
+if (typeof indexedDB !== 'undefined') { try { indexedDB.deleteDatabase('mtg-collections'); } catch (e) { /* ignore */ } }
 
-  const local = await getLocalFile(path);
-  if (local) {
-    if (local.deleted) {
-      if (local.published && (deployed === null || Date.now() - local.savedAt > PUBLISHED_OVERRIDE_TTL)) await deleteLocalFile(path);
-      else return null;
-    }
-    const caughtUp = deployed !== null && sameText(deployed, local.text);
-    const expired = local.published && Date.now() - local.savedAt > PUBLISHED_OVERRIDE_TTL;
-    if (!local.deleted && (caughtUp || expired)) await deleteLocalFile(path);
-    else if (!local.deleted) return local.text;
+// === READING ===
+
+// { collections: [{ id, owner, file, updated, memberId }] } for every owner the member can see
+async function loadCollectionsIndex() {
+  if (!(await getCurrentMember())?.isMember) return { collections: [] };
+  const rows = dbCheck(await getSupabase().from('collections').select('id, owner, member_id, updated_at').order('owner'));
+  return { collections: rows.map(r => ({ id: r.id, owner: r.owner, file: `collection:${r.id}`, updated: r.updated_at, memberId: r.member_id })) };
+}
+
+async function fetchCardRows(filter = q => q) {
+  const sb = getSupabase();
+  const columns = `id, collection_id, ${Object.keys(DB_COLUMNS).join(', ')}`;
+  const { count, error } = await filter(sb.from('cards').select('id', { count: 'exact', head: true }));
+  if (error) throw new Error(error.message);
+  const pages = [];
+  for (let from = 0; from < (count || 0); from += CARD_PAGE_ROWS) {
+    pages.push(filter(sb.from('cards').select(columns)).order('id').range(from, from + CARD_PAGE_ROWS - 1).then(dbCheck));
   }
-  return deployed;
+  return (await Promise.all(pages)).flat();
 }
 
-async function loadCollectionsIndex(latest = false) {
-  const text = latest ? await readLatest(COLLECTIONS_INDEX) : await readDataFile(COLLECTIONS_INDEX);
-  try {
-    const data = text ? JSON.parse(text) : null;
-    if (data && Array.isArray(data.collections)) return data;
-  } catch (e) { console.error('Bad collections.json:', e); }
-  return JSON.parse(JSON.stringify(DEFAULT_COLLECTIONS));
-}
-
-// Returns [{ owner, file, text }] for every owner whose file could be read
-async function loadCollectionSources() {
-  const index = await loadCollectionsIndex();
-  const sources = await Promise.all(index.collections.map(async entry => {
-    let text = await readDataFile(entry.file);
-    if (text === null && entry.file === 'data/Collection.csv') text = await readDataFile('data/collection.csv');
-    return text === null ? null : { owner: entry.owner, file: entry.file, text };
-  }));
-  return sources.filter(Boolean);
-}
-
+// Every card the signed-in member can see; shows the sign-in screen and returns [] when signed out
 async function loadAllCollectionCards() {
-  const sources = await loadCollectionSources();
-  return sources.flatMap(s => parseCollectionCsv(s.text, s.owner, s.file));
+  if (!(await requireMember())) return [];
+  const index = await loadCollectionsIndex();
+  const owners = new Map(index.collections.map(c => [c.id, c.owner]));
+  const rows = await fetchCardRows();
+  return rows.map(r => dbRowToCard(r, owners.get(r.collection_id))).filter(c => c.name && c.scryfallId);
 }
 
 function getCollectionOwners(cards) {
   return [...new Set(cards.map(c => c.owner).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
 
-// === GITHUB PUBLISHING ===
-
-function getGithubSettings() {
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem('githubSettings') || '{}'); } catch (e) {}
-  return { token: saved.token || '', repo: saved.repo || detectGithubRepo(), branch: saved.branch || 'main' };
+async function findCollection(owner) {
+  const index = await loadCollectionsIndex();
+  return index.collections.find(c => c.owner === owner) || index.collections.find(c => c.owner.toLowerCase() === owner.toLowerCase());
 }
 
-function saveGithubSettings(settings) {
-  localStorage.setItem('githubSettings', JSON.stringify(settings));
+async function ownerCsv(owner) {
+  const entry = await findCollection(owner);
+  if (!entry) throw new Error(`No collection found for ${owner}.`);
+  return dbRowsToCsv(await fetchCardRows(q => q.eq('collection_id', entry.id)));
 }
 
-// owner.github.io/repo/ -> owner/repo
-function detectGithubRepo() {
-  if (typeof location === 'undefined') return '';
-  const m = location.hostname.match(/^([^.]+)\.github\.io$/i);
-  const repo = location.pathname.split('/').filter(Boolean)[0];
-  return m && repo && !repo.includes('.') ? `${m[1]}/${repo}` : '';
-}
+// === WRITING ===
 
-const canPublish = () => { const s = getGithubSettings(); return !!(s.token && s.repo); };
-
-async function githubRequest(path, options = {}) {
-  const s = getGithubSettings();
-  const res = await fetch(`https://api.github.com/repos/${s.repo}/contents/${path}`, {
-    ...options,
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${s.token}`,
-      'X-GitHub-Api-Version': '2022-11-28',
-      ...(options.headers || {})
-    }
-  });
-  if (res.status === 404 && (!options.method || options.method === 'GET')) return null;
-  if (!res.ok) {
-    let msg = `GitHub said ${res.status}`;
-    try { msg += `: ${(await res.json()).message}`; } catch (e) {}
-    if (res.status === 401) msg = 'GitHub token is invalid or expired.';
-    if (res.status === 403 || res.status === 404) msg += ' (check the token has Contents: read and write on this repo)';
-    throw new Error(msg);
-  }
-  return res;
-}
-
-async function githubGetSha(path) {
-  const s = getGithubSettings();
-  const res = await githubRequest(`${path}?ref=${encodeURIComponent(s.branch)}`, { headers: { Accept: 'application/vnd.github.object' } });
-  return res ? (await res.json()).sha : null;
-}
-
-async function githubGetText(path) {
-  const s = getGithubSettings();
-  const res = await githubRequest(`${path}?ref=${encodeURIComponent(s.branch)}`, { headers: { Accept: 'application/vnd.github.raw' } });
-  return res ? res.text() : null;
-}
-
-function utf8ToBase64(text) {
-  const bytes = new TextEncoder().encode(text);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
-}
-
-async function githubPutText(path, text, message) {
-  const s = getGithubSettings();
-  const sha = await githubGetSha(path);
-  await githubRequest(path, {
-    method: 'PUT',
-    body: JSON.stringify({ message, content: utf8ToBase64(text), branch: s.branch, ...(sha ? { sha } : {}) })
-  });
-}
-
-async function githubDelete(path, message) {
-  const s = getGithubSettings();
-  const sha = await githubGetSha(path);
-  if (!sha) return;
-  await githubRequest(path, { method: 'DELETE', body: JSON.stringify({ message, sha, branch: s.branch }) });
-}
-
-// Latest text of a file: straight from GitHub when we can publish, otherwise what the site serves
-async function readLatest(path) {
-  if (canPublish()) {
-    const text = await githubGetText(path);
-    if (text !== null) return text;
-  }
-  return readDataFile(path);
-}
-
-// Save a file locally, and to GitHub when a token is set. Returns { published }.
-async function saveDataFile(path, text, message) {
-  const publish = canPublish();
-  if (publish) await githubPutText(path, text, message);
-  await putLocalFile(path, text, publish);
-  return { published: publish };
-}
-
-// === HIGH-LEVEL OPERATIONS ===
-
-async function saveCollectionsIndex(index, message) {
-  return saveDataFile(COLLECTIONS_INDEX, JSON.stringify(index, null, 2) + '\n', message);
-}
-
-// Upload (or replace) one owner's collection CSV
-async function uploadOwnerCollection(owner, csvText) {
+// Upload (or replace) one owner's collection from a ManaBox CSV
+async function uploadOwnerCollection(owner, csvText, onProgress) {
   owner = owner.trim();
   if (!owner) throw new Error('Enter an owner name.');
   const check = validateCollectionCsv(csvText);
   if (!check.ok) throw new Error(check.error);
-
-  const index = await loadCollectionsIndex(true); // freshest copy so parallel uploads don't clobber each other
-  let entry = index.collections.find(c => c.owner.toLowerCase() === owner.toLowerCase());
-  const isNew = !entry;
-  if (isNew) {
-    let file = ownerFileName(owner), n = 2;
-    while (index.collections.some(c => c.file === file)) file = ownerFileName(`${owner}-${n++}`);
-    entry = { owner, file };
-    index.collections.push(entry);
+  const me = await getCurrentMember();
+  if (!me?.isMember) throw new Error('Sign in first.');
+  const isNew = !(await findCollection(owner));
+  const rows = csvToDbRows(csvText);
+  const sb = getSupabase();
+  for (let i = 0; i < rows.length || i === 0; i += UPLOAD_CHUNK_ROWS) {
+    dbCheck(await sb.rpc('upload_collection_chunk', { p_owner: owner, p_rows: rows.slice(i, i + UPLOAD_CHUNK_ROWS), p_replace: i === 0 }));
+    if (onProgress) onProgress(Math.min(i + UPLOAD_CHUNK_ROWS, rows.length), rows.length);
   }
-  entry.updated = new Date().toISOString();
-
-  const result = await saveDataFile(entry.file, csvText, `Update ${owner}'s collection (${check.total} cards)`);
-  await saveCollectionsIndex(index, isNew ? `Add collection owner ${owner}` : `Update ${owner}'s collection date`);
-  return { ...result, ...check, owner: entry.owner, file: entry.file, isNew };
+  const entry = await findCollection(owner);
+  return { published: true, ...check, owner: entry?.owner || owner, file: entry?.file, isNew };
 }
 
+// Admin only: delete an owner and all their cards
 async function removeOwnerCollection(owner) {
-  const index = await loadCollectionsIndex(true); // freshest copy so parallel uploads don't clobber each other
-  const entry = index.collections.find(c => c.owner === owner);
+  const entry = await findCollection(owner);
   if (!entry) return;
-  index.collections = index.collections.filter(c => c !== entry);
-  await saveCollectionsIndex(index, `Remove collection owner ${owner}`);
-  if (canPublish()) await githubDelete(entry.file, `Remove ${owner}'s collection`);
-  await localFileOp('readwrite', s => s.put({ path: entry.file, text: '', deleted: true, published: canPublish(), savedAt: Date.now() }));
+  const deleted = dbCheck(await getSupabase().from('collections').delete().eq('id', entry.id).select('id'));
+  if (!deleted.length) throw new Error('Only an admin can remove a collection.');
 }
 
-// Apply a completed trade to one owner's file
-async function completeTradeForOwner(owner, giving, receiving) {
-  const index = await loadCollectionsIndex(true); // freshest copy so parallel uploads don't clobber each other
-  const entry = index.collections.find(c => c.owner === owner);
+// Admin only: link an owner's collection to a member's sign-in (or unlink with null)
+async function linkCollectionToMember(owner, userId) {
+  const entry = await findCollection(owner);
   if (!entry) throw new Error(`No collection found for ${owner}.`);
-  const text = await readLatest(entry.file);
-  if (text === null) throw new Error(`Could not read ${owner}'s collection file.`);
-  const result = applyTradeToCsv(text, giving, receiving);
-  const saved = await saveDataFile(entry.file, result.text,
-    `Trade for ${owner}: -${result.removed} / +${result.added} cards`);
-  return { ...result, ...saved };
+  const updated = dbCheck(await getSupabase().from('collections').update({ member_id: userId || null }).eq('id', entry.id).select('id'));
+  if (!updated.length) throw new Error('Only an admin can link collections.');
 }
 
-// Drop local copies that were never published (browser-only changes)
-async function discardLocalChanges() {
-  const files = await listLocalFiles();
-  await Promise.all(files.filter(f => !f.published).map(f => deleteLocalFile(f.path)));
-  return files.filter(f => !f.published).length;
+async function listMembers() {
+  return dbCheck(await getSupabase().from('members').select('user_id, email, display_name, is_admin').order('email'));
+}
+
+// Turn [{ rowKey, qty }] into specific database rows of one collection: [{ card_id, qty }] plus what wasn't found
+async function allocateRows(collectionId, items) {
+  if (!items.length) return { picks: [], missing: [] };
+  const ids = [...new Set(items.map(i => i.rowKey.split('|')[0]))];
+  const rows = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    rows.push(...dbCheck(await getSupabase().from('cards')
+      .select('id, scryfall_id, foil, binder_name, condition, language, quantity')
+      .eq('collection_id', collectionId).in('scryfall_id', ids.slice(i, i + 100)).order('id')));
+  }
+  const left = new Map(rows.map(r => [r.id, r.quantity]));
+  const picks = [], missing = [];
+  for (const item of items) {
+    let need = item.qty;
+    for (const r of rows) {
+      if (need <= 0) break;
+      const key = rowKey({ scryfallId: r.scryfall_id, foil: r.foil, binderName: r.binder_name, condition: r.condition, language: r.language });
+      if (key !== item.rowKey || !left.get(r.id)) continue;
+      const take = Math.min(need, left.get(r.id));
+      left.set(r.id, left.get(r.id) - take);
+      need -= take;
+      picks.push({ card_id: r.id, qty: take });
+    }
+    if (need > 0) missing.push({ rowKey: item.rowKey, qty: need });
+  }
+  return { picks, missing };
+}
+
+const pickedQty = picks => picks.reduce((s, p) => s + p.qty, 0);
+
+// Trade with someone outside the site: remove given cards, add received ones to the "Trades" binder
+// giving:    [{ rowKey, qty }]
+// receiving: [{ name, setCode, setName, collectorNumber, foil (bool|string), rarity, qty, scryfallId, price, currency }]
+async function completeTradeForOwner(owner, giving, receiving, now = new Date()) {
+  const entry = await findCollection(owner);
+  if (!entry) throw new Error(`No collection found for ${owner}.`);
+  const { picks, missing } = await allocateRows(entry.id, giving);
+  const adds = receiving.map(r => ({
+    collection_id: entry.id, binder_name: TRADE_BINDER_NAME, binder_type: 'binder', name: r.name,
+    set_code: (r.setCode || '').toUpperCase(), set_name: r.setName || '', collector_number: r.collectorNumber || '',
+    foil: r.foil === true ? 'foil' : (r.foil || 'normal'), rarity: r.rarity || 'common', quantity: r.qty,
+    scryfall_id: r.scryfallId, purchase_price: (r.price || 0).toFixed(2), misprint: 'false', altered: 'false',
+    condition: 'near_mint', language: 'en', purchase_price_currency: r.currency || 'USD', added: now.toISOString()
+  }));
+  dbCheck(await getSupabase().rpc('complete_trade', { p_moves: [], p_removes: picks, p_adds: adds }));
+  return { removed: pickedQty(picks), added: receiving.reduce((s, r) => s + r.qty, 0), missing, published: true };
 }
 
 // Trade between two owners on the site: cards change owner, nothing is deleted or duplicated
 async function transferBetweenOwners(ownerA, ownerB, aToB, bToA) {
-  const index = await loadCollectionsIndex(true);
-  const entryA = index.collections.find(c => c.owner === ownerA);
-  const entryB = index.collections.find(c => c.owner === ownerB);
+  const entryA = await findCollection(ownerA);
+  const entryB = await findCollection(ownerB);
   if (!entryA || !entryB) throw new Error('Both owners need a collection on the site.');
-  if (entryA.file === entryB.file) throw new Error('Pick two different owners.');
-  let textA = await readLatest(entryA.file);
-  let textB = await readLatest(entryB.file);
-  if (textA === null || textB === null) throw new Error('Could not read both collection files.');
+  if (entryA.id === entryB.id) throw new Error('Pick two different owners.');
+  const me = await getCurrentMember();
+  if (!me?.isAdmin) {
+    const blocked = [[entryA, aToB], [entryB, bToA]].find(([e, items]) => items.length && e.memberId !== me?.user.id);
+    if (blocked) throw new Error(`Only ${blocked[0].owner} (or an admin) can give away cards from ${blocked[0].owner}'s collection. Each of you completes the side you give.`);
+  }
+  const first = await allocateRows(entryA.id, aToB);
+  const second = await allocateRows(entryB.id, bToA);
+  const moves = [
+    ...first.picks.map(p => ({ ...p, to_collection: entryB.id })),
+    ...second.picks.map(p => ({ ...p, to_collection: entryA.id }))
+  ];
+  dbCheck(await getSupabase().rpc('complete_trade', { p_moves: moves, p_removes: [], p_adds: [] }));
+  return { movedAtoB: pickedQty(first.picks), movedBtoA: pickedQty(second.picks), missing: [...first.missing, ...second.missing], published: true };
+}
 
-  const first = moveRowsBetweenCsv(textA, textB, aToB);
-  const second = moveRowsBetweenCsv(first.toText, first.fromText, bToA);
-  textB = second.fromText;
-  textA = second.toText;
-
-  const message = `Trade: ${ownerA} gave ${first.moved}, ${ownerB} gave ${second.moved} cards`;
-  const savedA = await saveDataFile(entryA.file, textA, message);
-  await saveDataFile(entryB.file, textB, message);
-  return { movedAtoB: first.moved, movedBtoA: second.moved, missing: [...first.missing, ...second.missing], published: savedA.published };
+// Admin only, one time: copy the CSVs still in the repo into the database
+async function importRepoCollections(onProgress) {
+  const res = await fetch(`data/collections.json?t=${Date.now()}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('No data/collections.json on the site to import from.');
+  const index = await res.json();
+  const results = [];
+  for (const entry of index.collections || []) {
+    const fileRes = await fetch(`${entry.file}?t=${Date.now()}`, { cache: 'no-store' });
+    if (!fileRes.ok) { results.push({ owner: entry.owner, error: `Could not read ${entry.file}` }); continue; }
+    if (onProgress) onProgress(`Importing ${entry.owner}...`);
+    const result = await uploadOwnerCollection(entry.owner, await fileRes.text());
+    results.push({ owner: entry.owner, rows: result.rows, total: result.total });
+  }
+  return results;
 }

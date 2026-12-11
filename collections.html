@@ -78,7 +78,7 @@
       <span id="upload-status" class="collections-status"></span>
     </div>
     <div class="upload-links">
-      <button type="button" id="publish-chip" class="publish-chip">🔑 Checking GitHub token...</button>
+      <button type="button" id="publish-chip" class="publish-chip">🔑 Checking sign-in...</button>
       <a href="upload-guide.html" class="publish-chip guide-chip">📖 Step-by-step guide</a>
     </div>
   </div>
@@ -90,23 +90,24 @@
     </div>
   </div>
 
-  <div class="collapsible-section" id="github-settings">
-    <button type="button" class="section-toggle" id="github-toggle">🔑 GitHub Token <span class="toggle-icon">▶</span></button>
-    <div id="github-content" class="github-content collapsed">
-      <p class="collections-help">Uploads and trades are saved by committing to the site's GitHub repository. Paste the token the site owner gave you, press Save, then Test. The token stays in this browser only.
-        <a href="upload-guide.html">How do I get a token?</a></p>
-      <form id="github-form" class="filters github-form">
-        <input type="password" id="gh-token" placeholder="🔑 Token (github_pat_...)" autocomplete="off">
-        <input type="text" id="gh-repo" placeholder="owner/repository" autocomplete="off" title="Repository">
-        <input type="text" id="gh-branch" placeholder="main" autocomplete="off" title="Branch">
-        <button type="submit" class="upload-go small">Save</button>
-        <button type="button" id="gh-test" class="clear-filters-btn">Test</button>
-        <button type="button" id="gh-forget" class="clear-filters-btn">Forget</button>
-      </form>
-      <div id="gh-status" class="collections-status center"></div>
+  <div class="collapsible-section" id="account-settings">
+    <button type="button" class="section-toggle" id="account-toggle">🔑 Account <span class="toggle-icon">▶</span></button>
+    <div id="account-content" class="account-content collapsed">
+      <div id="account-info" class="collections-help">Checking sign-in...</div>
+      <div class="account-row">
+        <button type="button" id="account-signout-btn" class="clear-filters-btn">Sign out</button>
+      </div>
+      <div id="admin-tools" class="account-row" hidden>
+        <p class="collections-help">To add someone, invite their email under Authentication → Users in
+          <a href="https://supabase.com/dashboard/project/wxtjjjztijkmhkgvijoy/auth/users" target="_blank" rel="noopener">Supabase</a>,
+          then link them to their collection on its owner card above.</p>
+        <button type="button" id="import-repo" class="upload-go small" hidden>Import the CSVs still in the repo</button>
+      </div>
+      <div id="account-status" class="collections-status center"></div>
     </div>
   </div>
 
+  <script src="js/vendor/supabase.js"></script>
   <script src="js/collections.js"></script>
   <script src="js/shared.js"></script>
   <script src="js/collections-page.js"></script>

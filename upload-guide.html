@@ -7,7 +7,7 @@
   <link rel="icon" href="images/favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body data-public-page>
   <div class="nav-menu">
     <button type="button" class="menu-toggle" id="menu-toggle">☰</button>
     <div class="menu-overlay" id="menu-overlay"></div>
@@ -58,14 +58,14 @@
   <main class="guide">
     <nav class="guide-toc">
       <a href="#owners" class="publish-chip">👤 I'm uploading my collection</a>
-      <a href="#site-owner" class="publish-chip">🔑 I run the site and need to make a token</a>
+      <a href="#site-owner" class="publish-chip">🔑 I run the site and want to invite someone</a>
       <a href="#trades" class="publish-chip">⚖️ Recording a trade</a>
       <a href="#faq" class="publish-chip">❓ Questions</a>
     </nav>
 
     <section class="guide-section" id="owners">
       <h2>👤 Upload your collection</h2>
-      <p class="guide-lead">You need two things: a CSV export of your collection from ManaBox, and the <strong>upload token</strong> the site owner sent you. You only enter the token once per browser.</p>
+      <p class="guide-lead">You need two things: a CSV export of your collection from ManaBox, and an <strong>invite</strong> from the site owner to the email you'll sign in with. You only sign in once per browser.</p>
 
       <div class="guide-step">
         <div class="guide-num">1</div>
@@ -88,10 +88,9 @@
       <div class="guide-step">
         <div class="guide-num">3</div>
         <div class="guide-body">
-          <h3>Paste your token (first time only)</h3>
-          <p>Open the <strong>🔑 GitHub Token</strong> section at the bottom. Paste the token into the first box. On the live site the repository box fills itself in. Press <strong>Save</strong>, then <strong>Test</strong>: you should see <em>"Connected"</em>.</p>
-          <figure class="guide-figure"><img src="images/guide/site-2-token.png" width="1160" height="201" alt="GitHub Token section with a token saved and a Connected message" loading="lazy"><figcaption>A saved token that passed the connection test.</figcaption></figure>
-          <p class="guide-tip">If the pill under the upload bar says <em>"No token: uploads stay in this browser"</em>, the token isn't saved yet, and your upload won't show up for anyone else.</p>
+          <h3>Sign in (first time only)</h3>
+          <p>The site shows a <strong>🔒 Sign in</strong> box until you're signed in. Enter the email the site owner invited, press <strong>Email me a sign-in link</strong>, and open the link from that email on the same device. You stay signed in on that browser.</p>
+          <p class="guide-tip">The first time, you can also just open the invite email and accept it. If the box says your email hasn't been invited, ask the site owner to invite exactly that address.</p>
         </div>
       </div>
 
@@ -109,8 +108,8 @@
         <div class="guide-num">5</div>
         <div class="guide-body">
           <h3>Press Upload</h3>
-          <p>You'll see a green confirmation. Your browser shows the new collection right away. Everyone else sees it after the site rebuilds, which usually takes a minute or two.</p>
-          <figure class="guide-figure"><img src="images/guide/site-4-done.png" width="1160" height="210" alt="Upload confirmation message" loading="lazy"><figcaption>The upload was saved to GitHub.</figcaption></figure>
+          <p>You'll see a green confirmation. Everyone who is signed in sees the new collection right away.</p>
+          <figure class="guide-figure"><img src="images/guide/site-4-done.png" width="1160" height="210" alt="Upload confirmation message" loading="lazy"><figcaption>The upload was saved.</figcaption></figure>
           <figure class="guide-figure"><img src="images/guide/site-5-owners.png" width="1120" height="190" alt="Owner cards for Ian and Alex" loading="lazy"><figcaption>Each person gets a card under Owners with their total value and card count.</figcaption></figure>
         </div>
       </div>
@@ -126,59 +125,36 @@
     </section>
 
     <section class="guide-section" id="site-owner">
-      <h2>🔑 For the site owner: make an upload token</h2>
-      <p class="guide-lead">The site is a static GitHub Pages site, so uploads are saved by committing files to the repository. GitHub won't let friends make their own token for <em>your</em> repository, even if you add them as collaborators. So you create one token that can only change this repository's files, and send it to the people who upload.</p>
-      <p class="guide-tip">The pictures below are simplified sketches. GitHub's real page looks different, but the field names match.</p>
-
+      <h2>🔑 For the site owner: invite someone</h2>
+      <p class="guide-lead">Collections are stored in a Supabase database. Only people you invite can sign in, and only signed-in people can see any cards. Each person can change only the collection linked to them; admins can change all of them.</p>
       <div class="guide-step">
         <div class="guide-num">1</div>
         <div class="guide-body">
-          <h3>Start a new fine-grained token</h3>
-          <p>On GitHub: profile picture → <strong>Settings</strong> → <strong>Developer settings</strong> → <strong>Personal access tokens</strong> → <strong>Fine-grained tokens</strong> → <strong>Generate new token</strong>. Or go straight to <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">the new token page</a>.</p>
-          <figure class="guide-figure"><img src="images/guide/gh-1-generate.png" width="774" height="179" alt="Sketch of the Fine-grained tokens page" loading="lazy"><figcaption>Fine-grained tokens, then Generate new token.</figcaption></figure>
+          <h3>Invite their email</h3>
+          <p>In the <a href="https://supabase.com/dashboard/project/wxtjjjztijkmhkgvijoy/auth/users" target="_blank" rel="noopener">Supabase dashboard</a>, go to <strong>Authentication → Users</strong>, press <strong>Add user → Send invitation</strong>, and enter their email. They get an email with a link that signs them in.</p>
         </div>
       </div>
-
       <div class="guide-step">
         <div class="guide-num">2</div>
         <div class="guide-body">
-          <h3>Name it and limit it to this repository</h3>
-          <ul>
-            <li><strong>Token name:</strong> something like "MTG collection uploads".</li>
-            <li><strong>Expiration:</strong> 90 days is a good default. You'll make a new token when it runs out.</li>
-            <li><strong>Resource owner:</strong> your account.</li>
-            <li><strong>Repository access:</strong> <em>Only select repositories</em>, then choose <code>mtg-collection-viewer</code>.</li>
-          </ul>
-          <figure class="guide-figure"><img src="images/guide/gh-2-details.png" width="774" height="448" alt="Sketch of the token name, expiration and repository access fields" loading="lazy"><figcaption>Only select repositories → mtg-collection-viewer.</figcaption></figure>
+          <h3>Link them to their collection</h3>
+          <p>If they already have a collection on the site, open <strong>Upload Collection</strong> and pick their email under <strong>Signs in as</strong> on their owner card. If they're new, they can upload their first collection themselves and it's linked to them automatically.</p>
         </div>
       </div>
-
       <div class="guide-step">
         <div class="guide-num">3</div>
         <div class="guide-body">
-          <h3>Give it Contents: Read and write, and nothing else</h3>
-          <p>Under <strong>Permissions → Repository permissions</strong>, set <strong>Contents</strong> to <strong>Read and write</strong>. GitHub adds <em>Metadata: Read-only</em> on its own. Leave everything else at No access, then press <strong>Generate token</strong>.</p>
-          <figure class="guide-figure"><img src="images/guide/gh-3-permissions.png" width="774" height="354" alt="Sketch of repository permissions with Contents set to Read and write" loading="lazy"><figcaption>Only Contents needs Read and write.</figcaption></figure>
-        </div>
-      </div>
-
-      <div class="guide-step">
-        <div class="guide-num">4</div>
-        <div class="guide-body">
-          <h3>Copy it and share it privately</h3>
-          <p>GitHub shows the token (it starts with <code>github_pat_</code>) only once, so copy it right away. Send it to each person in a private message. Don't post it anywhere public, such as an issue, a group chat with strangers, or the repository itself.</p>
-          <figure class="guide-figure"><img src="images/guide/gh-4-copy.png" width="774" height="185" alt="Sketch of the new token with a copy button" loading="lazy"><figcaption>Copy the token now. GitHub only shows it once.</figcaption></figure>
-          <p class="guide-tip">Anyone with the token can change files in this repository (only this one), so only share it with people you trust. If it leaks, or someone shouldn't upload anymore, delete the token on the same GitHub page and send a new one to everyone else.</p>
+          <h3>Removing someone</h3>
+          <p>Delete their user under Authentication → Users in Supabase. They can no longer sign in or see anything. Their collection stays until you press 🗑 on it.</p>
         </div>
       </div>
     </section>
-
     <section class="guide-section" id="trades">
       <h2>⚖️ Recording a trade</h2>
       <div class="guide-step">
         <div class="guide-num">✓</div>
         <div class="guide-body">
-          <p>In the <strong>Trade Calculator</strong>: pick the cards you're giving (use the owner dropdown to show only your cards), enter the cards you're getting, then press <strong>✅ Complete Trade</strong> on the Compare step. The cards you gave are removed from your collection, and the cards you got are added to a binder called <strong>Trades</strong>. This needs the same token as uploading.</p>
+          <p>In the <strong>Trade Calculator</strong>: pick the cards you're giving (use the owner dropdown to show only your cards), enter the cards you're getting, then press <strong>✅ Complete Trade</strong> on the Compare step. The cards you gave are removed from your collection, and the cards you got are added to a binder called <strong>Trades</strong>. You need to be signed in. When you trade with someone else on the site, pick their cards with "Trading with": the cards just change owner. Each person confirms the cards they give, and an admin can do both sides at once.</p>
           <figure class="guide-figure"><img src="images/guide/site-7-trade.png" width="560" height="404" alt="Complete Trade dialog listing cards removed and added" loading="lazy"><figcaption>The Complete Trade check before anything is saved.</figcaption></figure>
           <p class="guide-tip">A fresh ManaBox upload replaces everything, including trades recorded here. Record the trade in ManaBox too, or upload a new export after trading.</p>
         </div>
@@ -187,21 +163,20 @@
 
     <section class="guide-section" id="faq">
       <h2>❓ Questions</h2>
-      <details class="guide-faq"><summary>I uploaded but other people can't see it.</summary>
-        <p>Give the site a couple of minutes to rebuild. If it still isn't there, check that the pill under the upload bar is green ("Saving to GitHub"). A yellow "No token" pill means the upload was only saved in your browser.</p></details>
-      <details class="guide-faq"><summary>"GitHub token is invalid or expired."</summary>
-        <p>The token was mistyped, deleted, or has expired. Ask the site owner for a new one, paste it, then Save and Test.</p></details>
-      <details class="guide-faq"><summary>"Check the token has Contents: read and write on this repo."</summary>
-        <p>The token exists but can't write to this repository. The site owner needs to edit the token: set Repository access to this repository and Contents to Read and write.</p></details>
-      <details class="guide-faq"><summary>Is my token safe in the browser?</summary>
-        <p>It's stored only in this browser's local storage and sent only to GitHub. Press Forget on the Upload Collection page to remove it, for example on a shared computer.</p></details>
+      <details class="guide-faq"><summary>I didn't get the sign-in email.</summary>
+        <p>Check spam, and make sure you typed the exact address you were invited with. Sign-in links only work for invited emails.</p></details>
+      <details class="guide-faq"><summary>"You can only upload to your own collection."</summary>
+        <p>Your sign-in isn't linked to that owner name. Upload under your own name, or ask the site owner to link you to that collection.</p></details>
+      <details class="guide-faq"><summary>Can I get my collection back out?</summary>
+        <p>Yes. Press <strong>Download CSV</strong> on your owner card. The file uses ManaBox's columns.</p></details>
       <details class="guide-faq"><summary>How do I remove my collection?</summary>
-        <p>On the Upload Collection page, press 🗑 on your owner card.</p></details>
+        <p>Ask the site owner: only an admin can remove a whole collection.</p></details>
     </section>
 
     <div class="guide-cta"><a href="collections.html" class="upload-go">⬆️ Go to Upload Collection</a></div>
   </main>
 
+  <script src="js/vendor/supabase.js"></script>
   <script src="js/collections.js"></script>
   <script src="js/shared.js"></script>
 </body>
