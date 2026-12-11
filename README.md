@@ -136,7 +136,7 @@ Choose between two price sources:
   - **Context Menu** - Right-click any card → "Add to Trading Binder" (admin only)
   - **State Badges** - ✓ (persisted in git) and ⚠️ (pending local changes)
   - **Sync Banner** - Shows unpersisted changes with "Download File" and "Reset to Git" buttons
-  - **Scryfall Integration** - Fetches all card data from Scryfall (independent of Collection.csv)
+  - **Scryfall Integration** - Fetches all card data from Scryfall (independent of the uploaded CSV)
   - **Default Sort** - By price (high to low)
 - **Wishlist** - Git-persisted wishlist with Scryfall search and password-protected admin access
   - **Scryfall Search Modal** - Search any card with set filter autocomplete and sort options
@@ -187,10 +187,11 @@ Fully responsive layout that works on desktop, tablet, and mobile devices.
 ## Setup
 
 1. Fork this repository
-2. Export your collection as CSV from [Moxfield](https://www.moxfield.com/) or [ManaBox](https://www.manabox.app/)
-3. Replace `data/Collection.csv` with your exported file (either `Collection.csv` or `collection.csv` works)
-4. Enable GitHub Pages (Settings → Pages → Source: Deploy from branch → `main`)
-5. Your site will be live at `https://<username>.github.io/mtg-collection-viewer/`
+2. Create a free [Supabase](https://supabase.com/) project, run `supabase/schema.sql` in its SQL editor, turn off public sign-ups, and put your project URL and publishable key at the top of `js/collections.js`
+3. Enable GitHub Pages (Settings → Pages → Source: Deploy from branch → `main`)
+4. Invite yourself in Supabase, sign in, make yourself admin (see the end of `schema.sql`), and upload your CSV export from [Moxfield](https://www.moxfield.com/) or [ManaBox](https://www.manabox.app/) on the Upload Collection page
+
+Collection data never goes in the repo: anything committed to a public repo can be downloaded by anyone.
 
 ### CSV Format
 
@@ -212,7 +213,7 @@ Both Moxfield and ManaBox CSV exports are supported out of the box.
 
 Open **⬆️ Upload Collection** (`collections.html`) from the menu. A step-by-step guide for uploaders and for inviting people is at `upload-guide.html`.
 
-- **Upload** a ManaBox CSV export and give it an **Owner** name. Each owner gets their own file (`data/collections/<owner>.csv`, listed in `data/collections.json`); `data/Collection.csv` is the original owner's file. Uploading again for the same owner replaces their collection.
+- **Upload** a ManaBox CSV export and give it an **Owner** name. Uploading again for the same owner replaces their collection in the database.
 - When more than one owner exists, an **owner dropdown** appears next to the search bar on the collection views, an **Owner** sort option is added, cards show an owner badge, and `index.html?owner=Name` links straight to one person's cards.
 - In the **Trade Calculator**, step 3 has **✅ Complete Trade**: traded-away cards are removed from (or decremented in) that owner's CSV, and received cards are added to a `Trades` binder.
 
@@ -271,7 +272,6 @@ mtg-collection-viewer/
 ├── trivia.html         # Collection trivia game
 ├── guess-card.html     # Guess the card game
 ├── data/
-│   ├── Collection.csv  # Your card collection data
 │   ├── trading-binder.json # Trading binder cards
 │   ├── wishlist.json       # Wishlist cards
 │   └── admin-password.json # Shared admin password hash
