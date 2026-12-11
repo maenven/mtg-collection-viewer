@@ -182,6 +182,8 @@ declare
   c cards%rowtype;
   moved int := 0; removed int := 0; added int := 0; missing int := 0;
   take int;
+  src bigint;
+  dest bigint;
 begin
   if not public.is_member() then raise exception 'Sign in first.'; end if;
 
@@ -194,7 +196,17 @@ begin
     end if;
     take := least(greatest(coalesce(m.qty, c.quantity), 1), c.quantity);
     missing := missing + greatest(coalesce(m.qty, take) - take, 0);
-    if take = c.quantity then
+    src := c.collection_id;
+    -- Merge into an identical row the receiver already has
+    select id into dest from cards
+      where collection_id = m.to_collection and id <> c.id and scryfall_id = c.scryfall_id and foil = c.foil
+        and binder_name = c.binder_name and condition = c.condition and language = c.language
+      order by id limit 1;
+    if dest is not null then
+      update cards set quantity = quantity + take where id = dest;
+      if take = c.quantity then delete from cards where id = c.id;
+      else update cards set quantity = quantity - take where id = c.id; end if;
+    elsif take = c.quantity then
       update cards set collection_id = m.to_collection where id = c.id;
     else
       update cards set quantity = quantity - take where id = c.id;
@@ -204,7 +216,7 @@ begin
       insert into cards overriding system value select c.*;
     end if;
     moved := moved + take;
-    update collections set updated_at = now() where id in (c.collection_id, m.to_collection);
+    update collections set updated_at = now() where id in (src, m.to_collection);
   end loop;
 
   for m in select * from jsonb_to_recordset(coalesce(p_removes, '[]'::jsonb)) as x(card_id bigint, qty int) loop
@@ -225,6 +237,14 @@ begin
       purchase_price text, misprint text, altered text, condition text, language text,
       purchase_price_currency text, added text) loop
     if not public.can_edit_collection(m.collection_id) then raise exception 'You can only change your own collection.'; end if;
+    select id into dest from cards
+      where collection_id = m.collection_id and scryfall_id = coalesce(m.scryfall_id, '')
+        and foil = coalesce(nullif(m.foil, ''), 'normal') and binder_name = coalesce(m.binder_name, 'Trades')
+        and condition = coalesce(m.condition, 'near_mint') and language = coalesce(m.language, 'en')
+      order by id limit 1;
+    if dest is not null then
+      update cards set quantity = quantity + greatest(coalesce(m.quantity, 1), 1) where id = dest;
+    else
     insert into cards (collection_id, binder_name, binder_type, name, set_code, set_name, collector_number, foil,
                        rarity, quantity, manabox_id, scryfall_id, purchase_price, misprint, altered, condition,
                        language, purchase_price_currency, added)
@@ -235,6 +255,7 @@ begin
             coalesce(m.misprint, 'false'), coalesce(m.altered, 'false'), coalesce(m.condition, 'near_mint'),
             coalesce(m.language, 'en'), coalesce(m.purchase_price_currency, ''),
             coalesce(m.added, to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')));
+    end if;
     added := added + greatest(coalesce(m.quantity, 1), 1);
     update collections set updated_at = now() where id = m.collection_id;
   end loop;

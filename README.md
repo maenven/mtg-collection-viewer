@@ -210,7 +210,7 @@ Both Moxfield and ManaBox CSV exports are supported out of the box.
 
 ### Uploading Collections, Owners and Trades
 
-Open **⬆️ Upload Collection** (`collections.html`) from the menu. A step-by-step guide with pictures, for uploaders and for creating the token, is at `upload-guide.html`.
+Open **⬆️ Upload Collection** (`collections.html`) from the menu. A step-by-step guide for uploaders and for inviting people is at `upload-guide.html`.
 
 - **Upload** a ManaBox CSV export and give it an **Owner** name. Each owner gets their own file (`data/collections/<owner>.csv`, listed in `data/collections.json`); `data/Collection.csv` is the original owner's file. Uploading again for the same owner replaces their collection.
 - When more than one owner exists, an **owner dropdown** appears next to the search bar on the collection views, an **Owner** sort option is added, cards show an owner badge, and `index.html?owner=Name` links straight to one person's cards.
@@ -218,7 +218,7 @@ Open **⬆️ Upload Collection** (`collections.html`) from the menu. A step-by-
 
 ManaBox has no public API, so the CSV export is the way to bring a collection in.
 
-**Saving for everyone:** GitHub Pages is static, so uploads and trades are saved by committing to this repository through the GitHub API. On the Upload Collection page, paste a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) limited to this repo with **Contents: Read and write**. The token is stored only in that browser's localStorage (shared by all your `*.github.io` project pages, so use a token limited to this one repo). Without a token, changes are saved in that browser only. The browser that made a change sees it immediately; everyone else sees it after Pages redeploys (about a minute).
+**Saving for everyone:** collections live in a Supabase database (`supabase/schema.sql` sets up the tables, row-level security, upload and trade functions). Visitors must sign in with an invited email (a one-time link); every signed-in member can view all collections, and each member can change only the collection linked to them (admins can change all). The publishable key in `js/collections.js` is public by design: the database rules decide access. `js/vendor/supabase.js` is the supabase-js 2.120.0 browser build (MIT).
 
 ### Changing the Admin Password
 

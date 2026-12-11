@@ -1,28 +1,44 @@
-// Upload Collection page: upload CSVs per owner, list owners, GitHub token settings
+// Upload Collection page: upload CSVs per owner, list owners, account and admin tools
 let pendingCsvText = '';
 
 function setStatus(id, message, kind = '') {
   const el = document.getElementById(id);
   el.textContent = message;
-  el.className = `collections-status ${kind}${id === 'gh-status' ? ' center' : ''}`;
+  el.className = `collections-status ${kind}${id === 'account-status' ? ' center' : ''}`;
+}let currentMember = null;
+let memberList = [];
+
+async function refreshAccount() {
+  const chip = document.getElementById('publish-chip');
+  const info = document.getElementById('account-info');
+  try { currentMember = await getCurrentMember(); } catch (e) { currentMember = null; }
+  if (!currentMember?.isMember) {
+    chip.className = 'publish-chip warn';
+    chip.textContent = '🔒 Sign in to upload';
+    info.textContent = 'Not signed in.';
+    return;
+  }
+  chip.className = 'publish-chip ok';
+  chip.textContent = `🔑 Signed in as ${currentMember.email}${currentMember.isAdmin ? ' (admin)' : ''}`;
+  info.textContent = currentMember.isAdmin
+    ? `Signed in as ${currentMember.email}. You're an admin: you can upload, link or remove any collection.`
+    : `Signed in as ${currentMember.email}. You can upload and trade from the collection linked to you.`;
+  if (currentMember.isAdmin) {
+    document.getElementById('admin-tools').hidden = false;
+    try { memberList = await listMembers(); } catch (e) { memberList = []; }
+    const repoHasCsvs = await fetch(`data/collections.json?t=${Date.now()}`, { cache: 'no-store' }).then(r => r.ok).catch(() => false);
+    document.getElementById('import-repo').hidden = !repoHasCsvs;
+  }
 }
 
-function refreshPublishWarning() {
-  const chip = document.getElementById('publish-chip');
-  const ok = canPublish();
-  chip.className = `publish-chip ${ok ? 'ok' : 'warn'}`;
-  chip.textContent = ok
-    ? `🔑 Saving to GitHub (${getGithubSettings().repo})`
-    : '⚠️ No token: uploads stay in this browser. Add token';
-  if (!ok) expandSection('github');
-}
+
 
 function expandSection(name) {
   document.getElementById(`${name}-toggle`).classList.add('expanded');
   document.getElementById(`${name}-content`).classList.remove('collapsed');
 }
 
-['owners', 'github'].forEach(name => {
+['owners', 'account'].forEach(name => {
   document.getElementById(`${name}-toggle`).addEventListener('click', function() {
     this.classList.toggle('expanded');
     document.getElementById(`${name}-content`).classList.toggle('collapsed');
@@ -30,8 +46,8 @@ function expandSection(name) {
 });
 
 document.getElementById('publish-chip').addEventListener('click', () => {
-  expandSection('github');
-  document.getElementById('github-settings').scrollIntoView({ behavior: 'smooth' });
+  expandSection('account');
+  document.getElementById('account-settings').scrollIntoView({ behavior: 'smooth' });
 });
 
 function ownerColor(name) {
@@ -56,7 +72,15 @@ async function renderOwners() {
     const cards = collection.filter(c => c.sourceFile === entry.file);
     const total = cards.reduce((s, c) => s + c.quantity, 0);
     const value = cards.reduce((s, c) => s + getCardPrice(c) * c.quantity, 0);
-    const updated = entry.updated ? `Updated ${new Date(entry.updated).toLocaleDateString()}` : 'Original collection';
+    const updated = entry.updated ? `Updated ${new Date(entry.updated).toLocaleDateString()}` : '';
+    const linked = memberList.find(m => m.user_id === entry.memberId);
+    const linkUi = currentMember?.isAdmin
+      ? `<label class="owner-link">Signs in as
+          <select class="owner-member" data-owner="${escapeAttr(entry.owner)}">
+            <option value="">Nobody</option>
+            ${memberList.map(m => `<option value="${escapeAttr(m.user_id)}" ${m.user_id === entry.memberId ? 'selected' : ''}>${escapeHtml(m.email || m.display_name || m.user_id)}</option>`).join('')}
+          </select></label>`
+      : (linked ? `<div class="owner-link">Signs in as ${escapeHtml(linked.email || '')}</div>` : '');
     return `
     <div class="owner-card">
       <div class="owner-head">
@@ -68,13 +92,46 @@ async function renderOwners() {
       </div>
       <div class="owner-value">${formatPrice(value, cards[0]?.currency || 'USD')}</div>
       <div class="owner-meta">${total.toLocaleString()} cards · ${new Set(cards.map(c => c.name)).size.toLocaleString()} unique</div>
+      ${linkUi}
       <div class="owner-actions">
         <a class="primary" href="index.html?owner=${encodeURIComponent(entry.owner)}">View cards</a>
-        <a href="${escapeAttr(entry.file)}" download>Download CSV</a>
-        <button type="button" class="owner-remove danger" data-owner="${escapeAttr(entry.owner)}" title="Remove this collection">🗑</button>
+        <button type="button" class="owner-download" data-owner="${escapeAttr(entry.owner)}">Download CSV</button>
+        ${currentMember?.isAdmin ? `<button type="button" class="owner-remove danger" data-owner="${escapeAttr(entry.owner)}" title="Remove this collection">🗑</button>` : ''}
       </div>
     </div>`;
   }).join('');
+
+  list.querySelectorAll('.owner-download').forEach(btn => {
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        const csv = await ownerCsv(btn.dataset.owner);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+        a.download = `${btn.dataset.owner}-collection.csv`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (e) {
+        showNotification(`❌ ${e.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  });
+
+  list.querySelectorAll('.owner-member').forEach(sel => {
+    sel.onchange = async () => {
+      sel.disabled = true;
+      try {
+        await linkCollectionToMember(sel.dataset.owner, sel.value);
+        showNotification(sel.value ? `✓ Linked ${sel.dataset.owner}` : `Unlinked ${sel.dataset.owner}`);
+      } catch (e) {
+        showNotification(`❌ ${e.message}`);
+      } finally {
+        sel.disabled = false;
+      }
+    };
+  });
 
   list.querySelectorAll('.owner-remove').forEach(btn => {
     btn.onclick = async () => {
@@ -93,7 +150,8 @@ async function renderOwners() {
   });
 }
 
-function onCollectionLoaded() {
+async function onCollectionLoaded() {
+  await refreshAccount();
   renderOwners();
 }
 
@@ -135,12 +193,11 @@ document.getElementById('upload-form').addEventListener('submit', async e => {
   if (!pendingCsvText) { setStatus('upload-status', 'Pick a valid CSV file first.', 'error'); return; }
   const btn = document.getElementById('upload-submit');
   btn.disabled = true;
-  setStatus('upload-status', canPublish() ? 'Committing to GitHub...' : 'Saving in this browser...');
+  setStatus('upload-status', 'Uploading...');
   try {
-    const result = await uploadOwnerCollection(owner, pendingCsvText);
-    setStatus('upload-status', result.published
-      ? `✓ Saved ${result.total} cards for ${result.owner}. The live site updates after GitHub Pages redeploys (about a minute).`
-      : `✓ Saved ${result.total} cards for ${result.owner} in this browser only.`, 'ok');
+    const result = await uploadOwnerCollection(owner, pendingCsvText,
+      (done, total) => setStatus('upload-status', `Uploading... ${Math.round(done / total * 100)}%`));
+    setStatus('upload-status', `✓ Saved ${result.total} cards for ${result.owner}.`, 'ok');
     setTimeout(() => location.reload(), 1500);
   } catch (err) {
     console.error(err);
@@ -150,43 +207,23 @@ document.getElementById('upload-form').addEventListener('submit', async e => {
   }
 });
 
-// === GitHub settings ===
+// === Account and admin tools ===
 
-function fillGithubForm() {
-  const s = getGithubSettings();
-  document.getElementById('gh-repo').value = s.repo;
-  document.getElementById('gh-branch').value = s.branch;
-  document.getElementById('gh-token').value = s.token;
-  refreshPublishWarning();
-}
+document.getElementById('account-signout-btn').addEventListener('click', signOut);
 
-document.getElementById('github-form').addEventListener('submit', e => {
-  e.preventDefault();
-  saveGithubSettings({
-    repo: document.getElementById('gh-repo').value.trim(),
-    branch: document.getElementById('gh-branch').value.trim() || 'main',
-    token: document.getElementById('gh-token').value.trim()
-  });
-  fillGithubForm();
-  setStatus('gh-status', '✓ Saved in this browser.', 'ok');
-});
-
-document.getElementById('gh-test').addEventListener('click', async () => {
-  if (!canPublish()) { setStatus('gh-status', 'Enter a repository and token, then Save.', 'error'); return; }
-  setStatus('gh-status', 'Checking...');
+document.getElementById('import-repo').addEventListener('click', async () => {
+  const btn = document.getElementById('import-repo');
+  if (!confirm('Copy the collection CSVs that are still in the repo into the database? This replaces those owners\' cards in the database.')) return;
+  btn.disabled = true;
   try {
-    const sha = await githubGetSha(COLLECTIONS_INDEX) || await githubGetSha('index.html');
-    setStatus('gh-status', sha ? '✓ Connected. The token can read this repository.' : '❌ Repository found but files are missing on that branch.', sha ? 'ok' : 'error');
+    const results = await importRepoCollections(msg => setStatus('account-status', msg));
+    setStatus('account-status', results.map(r => r.error
+      ? `❌ ${r.owner}: ${r.error}`
+      : `✓ ${r.owner}: ${r.rows.toLocaleString()} rows (${r.total.toLocaleString()} cards)`).join(' · '), 'ok');
+    setTimeout(() => location.reload(), 4000);
   } catch (e) {
-    setStatus('gh-status', `❌ ${e.message}`, 'error');
+    setStatus('account-status', `❌ ${e.message}`, 'error');
+  } finally {
+    btn.disabled = false;
   }
 });
-
-document.getElementById('gh-forget').addEventListener('click', () => {
-  const s = getGithubSettings();
-  saveGithubSettings({ ...s, token: '' });
-  fillGithubForm();
-  setStatus('gh-status', 'Token removed from this browser.', 'ok');
-});
-
-fillGithubForm();

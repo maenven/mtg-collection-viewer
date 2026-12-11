@@ -1934,6 +1934,35 @@ if (typeof parseCollectionCsv === 'function') {
     assertEquals(ownerFileName('Jane Doe!'), 'data/collections/jane-doe.csv');
   });
 
+  col.test('csvToDbRows keeps every ManaBox column', () => {
+    const rows = csvToDbRows(SAMPLE_CSV);
+    assertEquals(rows.length, 3);
+    assertEquals(rows[0].quantity, 3);
+    assertEquals(rows[0].manabox_id, '1');
+    assertEquals(rows[0].added, '2026-01-01T00:00:00.000Z');
+    assertEquals(rows[1].name, 'Daredevil, Man Without Fear');
+    assertEquals(rows[1].foil, 'foil');
+    assertEquals(rows[2].name, 'Say "Hi"');
+  });
+
+  col.test('dbRowsToCsv round-trips through the CSV parser', () => {
+    const rows = csvToDbRows(SAMPLE_CSV);
+    const again = csvToDbRows(dbRowsToCsv(rows));
+    assertEquals(JSON.stringify(again), JSON.stringify(rows));
+    assert(validateCollectionCsv(dbRowsToCsv(rows)).ok, 'downloaded CSV is a valid upload');
+  });
+
+  col.test('dbRowToCard matches the CSV card shape', () => {
+    const row = { id: 7, collection_id: 2, ...csvToDbRows(SAMPLE_CSV)[0] };
+    const card = dbRowToCard(row, 'Isaac');
+    const fromCsv = parseCollectionCsv(SAMPLE_CSV, 'Isaac')[0];
+    for (const key of ['owner', 'name', 'setCode', 'foil', 'quantity', 'scryfallId', 'price', 'currency', 'rowKey']) {
+      assertEquals(card[key], fromCsv[key], key);
+    }
+    assertEquals(card.uid, 'card:7');
+    assertEquals(card.sourceFile, 'collection:2');
+  });
+
   col.test('Trade decrements quantity and keeps other lines untouched', () => {
     const [sol] = parseCollectionCsv(SAMPLE_CSV, 'Ian');
     const r = applyTradeToCsv(SAMPLE_CSV, [{ rowKey: sol.rowKey, qty: 1 }], []);

@@ -623,9 +623,7 @@ function openCompleteTradeModal() {
       ${receiving.length ? `<div>Add to collection (binder "${TRADE_BINDER_NAME}"):</div><ul>${receiving.map(c =>
         `<li>${c.qty}x ${escapeHtml(c.name)} (${escapeHtml((c.set || '').toUpperCase())}${c.foil ? ', foil' : ''})</li>`).join('')}</ul>` : ''}
       ${skipped.length ? `<p class="collections-status error">${skipped.length} card(s) not found on Scryfall will be skipped.</p>` : ''}
-      <p class="collections-help">${canPublish()
-        ? 'This commits the change to GitHub. The live site updates after it redeploys.'
-        : '⚠️ No GitHub token in this browser, so the change is only saved on this device. Add one on the <a href="collections.html#github-settings">Upload Collection</a> page.'}</p>
+      <p class="collections-help">The change is saved to the collection right away.</p>
       <div id="trade-complete-status" class="collections-status"></div>
       <div class="modal-actions">
         <button type="button" class="modal-btn cancel" id="trade-complete-cancel">Cancel</button>
@@ -692,7 +690,7 @@ function openOwnerTransferModal(giving, receiving, partner, givingOwner) {
       ${receiving.length ? `<div>Moves from ${escapeHtml(partner)} to you:</div><ul>${receiving.map(c =>
         `<li>${c.qty}x ${escapeHtml(c.name)} (${escapeHtml(c.set.toUpperCase())}${c.foil ? ', ' + (c.finish || 'foil') : ''})</li>`).join('')}</ul>` : ''}
       <p class="collections-help">Only the owner changes. Price, condition and date added stay the same, and nothing is deleted or copied.
-        ${canPublish() ? 'Both collections are committed to GitHub.' : '⚠️ No GitHub token in this browser, so the change is only saved on this device.'}</p>
+        Each owner gives their own cards: unless you're an admin, complete only the side you give.</p>
       <div id="trade-complete-status" class="collections-status"></div>
       <div class="modal-actions">
         <button type="button" class="modal-btn cancel" id="trade-complete-cancel">Cancel</button>
