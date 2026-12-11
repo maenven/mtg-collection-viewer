@@ -108,7 +108,13 @@ create policy members_admin_delete on public.members for delete to authenticated
 drop policy if exists collections_select on public.collections;
 drop policy if exists collections_admin_all on public.collections;
 create policy collections_select on public.collections for select to authenticated using (private.is_member());
-create policy collections_admin_all on public.collections for all to authenticated using (private.is_admin()) with check (private.is_admin());
+drop policy if exists collections_admin_insert on public.collections;
+drop policy if exists collections_admin_update on public.collections;
+drop policy if exists collections_admin_delete on public.collections;
+-- One policy per action, so reads are checked by a single policy
+create policy collections_admin_insert on public.collections for insert to authenticated with check (private.is_admin());
+create policy collections_admin_update on public.collections for update to authenticated using (private.is_admin()) with check (private.is_admin());
+create policy collections_admin_delete on public.collections for delete to authenticated using (private.is_admin());
 
 drop policy if exists cards_select on public.cards;
 drop policy if exists cards_insert on public.cards;
