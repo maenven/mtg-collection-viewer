@@ -383,7 +383,8 @@ function getCurrentMember(fresh = false) {
       const sb = getSupabase();
       const { data: { session } } = await sb.auth.getSession();
       if (!session) return null;
-      const { data } = await sb.from('members').select('user_id, email, display_name, is_admin').eq('user_id', session.user.id).maybeSingle();
+      const { data, error } = await sb.from('members').select('user_id, email, display_name, is_admin').eq('user_id', session.user.id).maybeSingle();
+      if (error) throw new Error(`Couldn't check your invite: ${error.message}`);
       return { user: session.user, email: session.user.email, isAdmin: !!data?.is_admin, isMember: !!data };
     })().catch(e => { memberPromise = null; throw e; });
   }

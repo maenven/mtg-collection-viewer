@@ -115,7 +115,12 @@ create policy cards_update on public.cards for update to authenticated
   using (public.can_edit_collection(collection_id)) with check (public.can_edit_collection(collection_id));
 create policy cards_delete on public.cards for delete to authenticated using (public.can_edit_collection(collection_id));
 
+-- New Supabase projects no longer grant table access to the API roles automatically, so grant it here.
+-- Row-level security above still decides which rows each person can see or change.
 revoke all on public.members, public.collections, public.cards from anon;
+grant usage on schema public to authenticated;
+grant select, update, delete on public.members to authenticated;
+grant select, insert, update, delete on public.collections, public.cards to authenticated;
 
 -- === UPLOADS ===
 
