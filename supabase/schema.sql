@@ -48,6 +48,7 @@ create table if not exists public.cards (
 );
 
 create index if not exists cards_collection_id_idx on public.cards (collection_id);
+create index if not exists collections_member_id_idx on public.collections (member_id);
 
 -- === HELPERS ===
 -- Kept in a "private" schema that the website's API doesn't expose, so nobody can call them directly.
@@ -72,6 +73,11 @@ language sql stable security definer set search_path = public as $$
       or exists (select 1 from collections where id = cid and member_id = auth.uid());
 $$;
 
+create or replace function private.my_collection_ids() returns setof bigint
+language sql stable security definer set search_path = public as $$
+  select id from collections where member_id = auth.uid();
+$$;
+
 -- Every invited person who signs up gets a members row (sign-ups are invite-only)
 create or replace function private.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -93,6 +99,7 @@ select id, email, split_part(coalesce(email, ''), '@', 1) from auth.users
 on conflict (user_id) do nothing;
 
 -- === ROW-LEVEL SECURITY ===
+-- Helper calls are wrapped in (select ...) so they run once per query instead of once per row.
 
 alter table public.members     enable row level security;
 alter table public.collections enable row level security;
@@ -101,30 +108,30 @@ alter table public.cards       enable row level security;
 drop policy if exists members_select on public.members;
 drop policy if exists members_admin_update on public.members;
 drop policy if exists members_admin_delete on public.members;
-create policy members_select on public.members for select to authenticated using (private.is_member());
-create policy members_admin_update on public.members for update to authenticated using (private.is_admin()) with check (private.is_admin());
-create policy members_admin_delete on public.members for delete to authenticated using (private.is_admin());
+create policy members_select on public.members for select to authenticated using ((select private.is_member()));
+create policy members_admin_update on public.members for update to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
+create policy members_admin_delete on public.members for delete to authenticated using ((select private.is_admin()));
 
 drop policy if exists collections_select on public.collections;
 drop policy if exists collections_admin_all on public.collections;
-create policy collections_select on public.collections for select to authenticated using (private.is_member());
+create policy collections_select on public.collections for select to authenticated using ((select private.is_member()));
 drop policy if exists collections_admin_insert on public.collections;
 drop policy if exists collections_admin_update on public.collections;
 drop policy if exists collections_admin_delete on public.collections;
 -- One policy per action, so reads are checked by a single policy
-create policy collections_admin_insert on public.collections for insert to authenticated with check (private.is_admin());
-create policy collections_admin_update on public.collections for update to authenticated using (private.is_admin()) with check (private.is_admin());
-create policy collections_admin_delete on public.collections for delete to authenticated using (private.is_admin());
+create policy collections_admin_insert on public.collections for insert to authenticated with check ((select private.is_admin()));
+create policy collections_admin_update on public.collections for update to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
+create policy collections_admin_delete on public.collections for delete to authenticated using ((select private.is_admin()));
 
 drop policy if exists cards_select on public.cards;
 drop policy if exists cards_insert on public.cards;
 drop policy if exists cards_update on public.cards;
 drop policy if exists cards_delete on public.cards;
-create policy cards_select on public.cards for select to authenticated using (private.is_member());
-create policy cards_insert on public.cards for insert to authenticated with check (private.can_edit_collection(collection_id));
+create policy cards_select on public.cards for select to authenticated using ((select private.is_member()));
+create policy cards_insert on public.cards for insert to authenticated with check (((select private.is_admin()) or collection_id in (select private.my_collection_ids())));
 create policy cards_update on public.cards for update to authenticated
-  using (private.can_edit_collection(collection_id)) with check (private.can_edit_collection(collection_id));
-create policy cards_delete on public.cards for delete to authenticated using (private.can_edit_collection(collection_id));
+  using (((select private.is_admin()) or collection_id in (select private.my_collection_ids()))) with check (((select private.is_admin()) or collection_id in (select private.my_collection_ids())));
+create policy cards_delete on public.cards for delete to authenticated using (((select private.is_admin()) or collection_id in (select private.my_collection_ids())));
 
 -- New Supabase projects no longer grant table access to the API roles automatically, so grant it here.
 -- Row-level security above still decides which rows each person can see or change.
@@ -286,8 +293,8 @@ grant execute on function public.upload_collection_chunk(text, jsonb, boolean) t
 grant execute on function public.complete_trade(jsonb, jsonb, jsonb) to authenticated;
 
 -- Helpers: only the access rules (running as a signed-in user) may use them; the sign-up trigger runs on its own
-revoke all on function private.is_member(), private.is_admin(), private.can_edit_collection(bigint), private.handle_new_user() from public, anon, authenticated;
-grant execute on function private.is_member(), private.is_admin(), private.can_edit_collection(bigint) to authenticated;
+revoke all on function private.is_member(), private.is_admin(), private.can_edit_collection(bigint), private.my_collection_ids(), private.handle_new_user() from public, anon, authenticated;
+grant execute on function private.is_member(), private.is_admin(), private.can_edit_collection(bigint), private.my_collection_ids() to authenticated;
 
 -- Old copies of the helpers from the first version of this script
 drop function if exists public.can_edit_collection(bigint);
