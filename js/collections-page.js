@@ -26,8 +26,6 @@ async function refreshAccount() {
   if (currentMember.isAdmin) {
     document.getElementById('admin-tools').hidden = false;
     try { memberList = await listMembers(); } catch (e) { memberList = []; }
-    const repoHasCsvs = await fetch(`data/collections.json?t=${Date.now()}`, { cache: 'no-store' }).then(r => r.ok).catch(() => false);
-    document.getElementById('import-repo').hidden = !repoHasCsvs;
   }
 }
 
@@ -210,20 +208,3 @@ document.getElementById('upload-form').addEventListener('submit', async e => {
 // === Account and admin tools ===
 
 document.getElementById('account-signout-btn').addEventListener('click', signOut);
-
-document.getElementById('import-repo').addEventListener('click', async () => {
-  const btn = document.getElementById('import-repo');
-  if (!confirm('Copy the collection CSVs that are still in the repo into the database? This replaces those owners\' cards in the database.')) return;
-  btn.disabled = true;
-  try {
-    const results = await importRepoCollections(msg => setStatus('account-status', msg));
-    setStatus('account-status', results.map(r => r.error
-      ? `❌ ${r.owner}: ${r.error}`
-      : `✓ ${r.owner}: ${r.rows.toLocaleString()} rows (${r.total.toLocaleString()} cards)`).join(' · '), 'ok');
-    setTimeout(() => location.reload(), 4000);
-  } catch (e) {
-    setStatus('account-status', `❌ ${e.message}`, 'error');
-  } finally {
-    btn.disabled = false;
-  }
-});
